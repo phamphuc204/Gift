@@ -421,6 +421,12 @@ export const CartView: React.FC = () => {
                           - {formatVND(cartTotals.discountAmount)}
                         </span>
                       </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-500">Thuế VAT (8%)</span>
+                        <span className="font-medium">
+                          {formatVND(cartTotals.vatAmount)}
+                        </span>
+                      </div>
                       <div className="flex items-center justify-between text-red-100/80">
                         <span>Phí vận chuyển:</span>
                         <span className="font-bold text-amber-300 flex items-center gap-1">

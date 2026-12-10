@@ -24,11 +24,27 @@ export interface UserProfile {
   role: 'b2b' | 'personal';
   companyName?: string;
   taxCode?: string;
+  companyAddress?: string;
+  invoiceEmail?: string;
   position?: string;
   address?: string;
   city?: string;
   tier: 'Gold' | 'Platinum' | 'Diamond';
   accumulatedBoxes: number;
+}
+export interface CustomerAddress {
+  id: string;
+  customerId: string;
+  recipientName: string;
+  phone: string;
+  province: string;
+  district: string;
+  ward: string;
+  detailAddress: string;
+  note?: string;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface DelicacyItem {

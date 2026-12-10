@@ -5,22 +5,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../../application/AppContext';
 import { formatVND } from '../../domain/pricing';
-import { OrderStatus } from '../../domain/types';
+import type {OrderStatus, CustomerAddress, } from '../../domain/types';
 
-interface SavedAddress {
-  id: string;
-  label: string;
-  isDefault: boolean;
-  recipientName: string;
-  phone: string;
-  address: string;
-  city: string;
-  deliveryWindow: string;
-  notes: string;
-}
+
+
 
 interface VatInvoiceItem {
   id: string;
@@ -30,6 +21,7 @@ interface VatInvoiceItem {
   orderCode: string;
   orderItemsSummary: string;
   subtotal: number;
+  discountAmount: number;
   vatRate: number;
   vatAmount: number;
   grandTotal: number;
@@ -41,110 +33,6 @@ interface VatInvoiceItem {
   status: 'valid' | 'pending';
 }
 
-const INITIAL_SAVED_ADDRESSES: SavedAddress[] = [
-  {
-    id: 'addr-1',
-    label: 'Trụ sở chính Tập Đoàn - Hà Nội',
-    isDefault: true,
-    recipientName: 'Nguyễn Văn A (Trưởng phòng Thu Mua)',
-    phone: '0912 345 678',
-    address: 'Tòa tháp Symphony, Chu Huy Mân, P. Phúc Lợi, Q. Long Biên',
-    city: 'Hà Nội',
-    deliveryWindow: '18/01 - 20/01/2027 (Trước 23 Tháng Chạp)',
-    notes: 'Giao giờ hành chính, liên hệ trước 30 phút, bàn giao tại sảnh lễ tân tầng 1.',
-  },
-  {
-    id: 'addr-2',
-    label: 'Chi nhánh Miền Nam - TP. Hồ Chí Minh',
-    isDefault: false,
-    recipientName: 'Trần Thị Thu Hà (Giám đốc Văn phòng đại diện)',
-    phone: '0908 776 543',
-    address: 'Vincom Center, 72 Lê Thánh Tôn, P. Bến Nghé, Quận 1',
-    city: 'TP. Hồ Chí Minh',
-    deliveryWindow: '21/01/2027 (Giao hẹn giờ 09:00 - 11:30)',
-    notes: 'Liên hệ trước khi qua cổng an ninh, yêu cầu đồng kiểm niêm phong từng kiện.',
-  },
-  {
-    id: 'addr-3',
-    label: 'Văn phòng Đại diện Miền Trung - Đà Nẵng',
-    isDefault: false,
-    recipientName: 'Lê Hoàng Nam (Phụ trách Hành chính)',
-    phone: '0935 123 987',
-    address: 'Tòa nhà Indochina Riverside, 74 Bạch Đằng, Q. Hải Châu',
-    city: 'Đà Nẵng',
-    deliveryWindow: '22/01/2027',
-    notes: 'Giao kèm 15 túi quà gấm và phong bì thiệp Tết Ban Lãnh Đạo.',
-  },
-  {
-    id: 'addr-4',
-    label: 'Trung tâm Phân phối & Kho Logistics - Bình Dương',
-    isDefault: false,
-    recipientName: 'Phạm Quốc Cường (Quản lý kho vận)',
-    phone: '0987 654 321',
-    address: 'KCN VSIP 1, Đại lộ Hữu Nghị, TP. Thuận An',
-    city: 'Bình Dương',
-    deliveryWindow: '19/01/2027 (Ca sáng)',
-    notes: 'Xe tải giao cổng số 2, pallet bọc màng co bảo vệ nhiệt độ phòng.',
-  },
-];
-
-const INITIAL_INVOICES: VatInvoiceItem[] = [
-  {
-    id: 'inv-1',
-    invoiceNumber: '0008821',
-    symbol: '1C27TEG',
-    issueDate: '18/01/2027',
-    orderCode: '#EG-882027',
-    orderItemsSummary: '50 Set Hộp Gỗ Sơn Mài "Vạn Sự Khởi Sắc" Đinh Mùi 2027',
-    subtotal: 58000000,
-    vatRate: 8,
-    vatAmount: 4640000,
-    grandTotal: 62640000,
-    cqtCode: '0049281938210382',
-    buyerName: 'Nguyễn Văn A',
-    buyerCompany: 'TẬP ĐOÀN VINGROUP - CÔNG TY CP',
-    buyerTaxCode: '0101245486',
-    buyerAddress: 'Tòa tháp Symphony, Chu Huy Mân, P. Phúc Lợi, Q. Long Biên, TP. Hà Nội',
-    status: 'valid',
-  },
-  {
-    id: 'inv-2',
-    invoiceNumber: '0008819',
-    symbol: '1C27TEG',
-    issueDate: '15/01/2027',
-    orderCode: '#EG-881945',
-    orderItemsSummary: '30 Set Rương Gỗ Tự Nhiên "Long Phụng Hòa Minh" Thượng Hạng',
-    subtotal: 68400000,
-    vatRate: 8,
-    vatAmount: 5472000,
-    grandTotal: 73872000,
-    cqtCode: '0049281938210378',
-    buyerName: 'Nguyễn Văn A',
-    buyerCompany: 'TẬP ĐOÀN VINGROUP - CÔNG TY CP',
-    buyerTaxCode: '0101245486',
-    buyerAddress: 'Tòa tháp Symphony, Chu Huy Mân, P. Phúc Lợi, Q. Long Biên, TP. Hà Nội',
-    status: 'valid',
-  },
-  {
-    id: 'inv-3',
-    invoiceNumber: '0008740',
-    symbol: '1C27TEG',
-    issueDate: '10/01/2027',
-    orderCode: '#EG-880211',
-    orderItemsSummary: '25 Set Hộp Gỗ Sơn Mài "Khai Xuân Đắc Lộc" Dát Vàng',
-    subtotal: 57000000,
-    vatRate: 8,
-    vatAmount: 4560000,
-    grandTotal: 61560000,
-    cqtCode: '0049281938210312',
-    buyerName: 'Nguyễn Văn A',
-    buyerCompany: 'TẬP ĐOÀN VINGROUP - CÔNG TY CP',
-    buyerTaxCode: '0101245486',
-    buyerAddress: 'Tòa tháp Symphony, Chu Huy Mân, P. Phúc Lợi, Q. Long Biên, TP. Hà Nội',
-    status: 'valid',
-  },
-];
-
 export const AccountView: React.FC = () => {
   const { orders, navigateTo, showToast, currentUser, updateUserProfile, logout } = useApp();
 
@@ -154,16 +42,16 @@ export const AccountView: React.FC = () => {
 
   // Profile & Corporate State
   const [profileForm, setProfileForm] = useState({
-    name: currentUser?.name || 'Nguyễn Văn A',
-    email: currentUser?.email || 'van.a@vingroup.net',
-    phone: currentUser?.phone || '0912 345 678',
-    position: currentUser?.position || 'Quản lý thu mua cấp cao & Chuỗi cung ứng',
-    companyName: currentUser?.companyName || 'Tập Đoàn Vingroup - Công Ty CP',
-    taxCode: currentUser?.taxCode || '0101245486',
-    address: currentUser?.address || 'Tòa tháp Symphony, Chu Huy Mân, P. Phúc Lợi, Q. Long Biên',
-    city: currentUser?.city || 'Hà Nội',
-    bankAccount: '1903 8291 0290 18 - Techcombank Chi nhánh Hoàn Kiếm',
-    legalRepresentative: 'Ông Nguyễn Việt Quang - Tổng Giám Đốc kiêm Phó Chủ Tịch',
+    name: currentUser?.name || '',
+    email: currentUser?.email || '',
+    phone: currentUser?.phone || '',
+    position: currentUser?.position || '',
+    companyName: currentUser?.companyName || '',
+    taxCode: currentUser?.taxCode || '',
+    address: currentUser?.address || '',
+    city: currentUser?.city || '',
+    bankAccount: '',
+    legalRepresentative: '',
   });
 
   const [passwordForm, setPasswordForm] = useState({
@@ -171,36 +59,179 @@ export const AccountView: React.FC = () => {
     newPassword: '',
     confirmPassword: '',
   });
+  
+  useEffect(() => {
+    setProfileForm({
+      name: currentUser?.name || '',
+      email: currentUser?.email || '',
+      phone: currentUser?.phone || '',
+      position: currentUser?.position || '',
+      companyName: currentUser?.companyName || '',
+      taxCode: currentUser?.taxCode || '',
+      address: currentUser?.address || '',
+      city: currentUser?.city || '',
+      bankAccount: '',
+      legalRepresentative: '',
+    });
+    
+    setDefaultVatInfo({
+    companyName: currentUser?.companyName || '',
+    taxCode: currentUser?.taxCode || '',
+    address: currentUser?.address || '',
+    email: currentUser?.email || '',
+    });
+
+  }, [currentUser]);
 
   // Saved Addresses State
-  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>(INITIAL_SAVED_ADDRESSES);
+  const [savedAddresses, setSavedAddresses] = useState<CustomerAddress[]>([]);
+  const [addressLoading, setAddressLoading] = useState(false);
+  const [addressSubmitting, setAddressSubmitting] = useState(false);
+
   const [addressModalOpen, setAddressModalOpen] = useState(false);
   const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
+
   const [addressForm, setAddressForm] = useState({
-    label: '',
     recipientName: '',
     phone: '',
-    address: '',
-    city: 'Hà Nội',
-    deliveryWindow: 'Trước 23 Tháng Chạp',
-    notes: '',
+    province: '',
+    district: '',
+    ward: '',
+    detailAddress: '',
+    note: '',
     isDefault: false,
   });
+  // Tải danh sách địa chỉ từ API
+  const loadCustomerAddresses = async () => {
+    try {
+      setAddressLoading(true);
+
+      const response = await fetch('/api/customers/addresses', {
+        method: 'GET',
+        credentials: 'include',
+        cache: 'no-store',
+      });
+
+      const result = await response.json();
+      console.log('HTTP STATUS:', response.status);
+      console.log('TOÀN BỘ RESPONSE:', JSON.stringify(result, null, 2));
+      console.log('RESPONSE DATA:', result.data);
+      console.log('SUCCESS:', result.success);
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể tải sổ địa chỉ.');
+      }
+
+      setSavedAddresses(result.addresses || []);
+    } catch (error) {
+      console.error('Load addresses error:', error);
+      showToast(
+        error instanceof Error ? error.message : 'Không thể tải sổ địa chỉ.',
+        'error'
+      );
+    } finally {
+      setAddressLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (currentUser?.id) {
+      loadCustomerAddresses();
+    } else {
+      setSavedAddresses([]);
+    }
+  }, [currentUser?.id]);
 
   // Excel Batch Import Modal
-  const [excelModalOpen, setExcelModalOpen] = useState(false);
-  const [excelSimulated, setExcelSimulated] = useState(false);
+
 
   // Invoices State
-  const [invoices] = useState<VatInvoiceItem[]>(INITIAL_INVOICES);
+  const invoices: VatInvoiceItem[] = orders
+  .filter((order) => {
+    const accountEmail = currentUser?.email?.trim().toLowerCase();
+
+    const orderEmail = order.email?.trim().toLowerCase();
+    const invoiceEmail = order.invoiceEmail?.trim().toLowerCase();
+
+    return (
+      order.hasVatInvoice &&
+      accountEmail &&
+      (orderEmail === accountEmail || invoiceEmail === accountEmail)
+    );
+  })
+  .map((order) => ({
+    id: order.id,
+    invoiceNumber: 'Chờ phát hành',
+    symbol: 'Chưa có ký hiệu',
+    issueDate: new Date(order.createdAt).toLocaleDateString('vi-VN'),
+    orderCode: order.orderCode,
+
+    orderItemsSummary: order.items
+      .map((item) => `${item.title} x${item.quantity}`)
+      .join(', '),
+
+    subtotal: Math.max(
+      0,
+      order.subtotal - (order.discountAmount || 0)
+    ),
+    discountAmount: order.discountAmount || 0,
+
+    vatRate:
+      order.grandTotal > order.vatAmount && order.vatAmount > 0
+        ? Math.round(
+            (order.vatAmount /
+              (order.grandTotal - order.vatAmount)) *
+              100
+          )
+        : 0,
+    vatAmount: order.vatAmount,
+    grandTotal: order.grandTotal,
+
+    cqtCode: '',
+    buyerName: order.recipientName,
+    buyerCompany: order.companyName || '',
+    buyerTaxCode: order.taxCode || '',
+    buyerAddress: order.companyAddress || order.shippingAddress,
+
+    status: 'pending',
+  }));
   const [selectedInvoice, setSelectedInvoice] = useState<VatInvoiceItem | null>(null);
   const [defaultVatInfo, setDefaultVatInfo] = useState({
-    companyName: 'TẬP ĐOÀN VINGROUP - CÔNG TY CP',
-    taxCode: '0101245486',
-    address: 'Tòa tháp Symphony, Chu Huy Mân, P. Phúc Lợi, Q. Long Biên, TP. Hà Nội',
-    email: 'ketoan.hoadon@vingroup.net',
+    companyName: currentUser?.companyName || '',
+    taxCode: currentUser?.taxCode || '',
+    address: currentUser?.companyAddress || '',
+    email: currentUser?.invoiceEmail || '',
   });
   const [isEditingDefaultVat, setIsEditingDefaultVat] = useState(false);
+
+  const handleSaveDefaultVat = async () => {
+  const companyName = defaultVatInfo.companyName.trim();
+  const taxCode = defaultVatInfo.taxCode.trim();
+  const address = defaultVatInfo.address.trim();
+  const email = defaultVatInfo.email.trim().toLowerCase();
+
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showToast('Email nhận hóa đơn không hợp lệ.', 'error');
+    return;
+  }
+
+
+
+  const success = await updateUserProfile({
+    companyName,
+    taxCode,
+    companyAddress: address,
+    invoiceEmail: email,
+  });
+
+  if (!success) {
+    showToast('Không thể lưu thông tin VAT. Vui lòng thử lại.', 'error');
+    return;
+  }
+
+  setIsEditingDefaultVat(false);
+  showToast('Đã lưu thông tin xuất hóa đơn VAT thành công!', 'success');
+  };
 
   if (!currentUser) {
     return (
@@ -239,7 +270,10 @@ export const AccountView: React.FC = () => {
   };
 
   const handleDownloadInvoice = (orderCode: string) => {
-    showToast(`Đang tải hóa đơn điện tử GTGT hợp lệ 8% cho đơn ${orderCode}...`, 'info');
+    showToast(
+      `Đơn ${orderCode} chưa được phát hành hóa đơn VAT. Vui lòng chờ xử lý.`,
+      'info'
+    );
   };
 
   const handleReorder = (orderCode: string) => {
@@ -248,161 +282,244 @@ export const AccountView: React.FC = () => {
   };
 
   // Profile Save
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateUserProfile({
+
+    const success = await updateUserProfile({
       name: profileForm.name,
       email: profileForm.email,
       phone: profileForm.phone,
-      position: profileForm.position,
-      companyName: profileForm.companyName,
-      taxCode: profileForm.taxCode,
-      address: profileForm.address,
-      city: profileForm.city,
+      ...(currentUser?.role === 'b2b'
+        ? {
+            position: profileForm.position,
+            companyName: profileForm.companyName,
+            taxCode: profileForm.taxCode,
+            address: profileForm.address,
+            city: profileForm.city,
+          }
+        : {}),
     });
-    showToast('Đã lưu và xác thực thông tin hồ sơ doanh nghiệp thành công!', 'success');
   };
 
   // Password Change
-  const handleChangePassword = (e: React.FormEvent) => {
+
+  const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!passwordForm.currentPassword) {
-      showToast('Vui lòng nhập mật khẩu hiện tại.', 'error');
+
+    if (!passwordForm.currentPassword ||
+        !passwordForm.newPassword ||
+        !passwordForm.confirmPassword) {
+      showToast('Vui lòng nhập đầy đủ thông tin mật khẩu.', 'error');
       return;
     }
+
     if (passwordForm.newPassword.length < 6) {
-      showToast('Mật khẩu mới phải có tối thiểu 6 ký tự.', 'error');
+      showToast('Mật khẩu mới phải có ít nhất 6 ký tự.', 'error');
       return;
     }
+
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-      showToast('Xác nhận mật khẩu mới không trùng khớp.', 'error');
+      showToast('Mật khẩu xác nhận không khớp.', 'error');
       return;
     }
-    showToast('Đổi mật khẩu tài khoản thành công!', 'success');
-    setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+
+    try {
+      const response = await fetch('/api/customers/change-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify(passwordForm),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        showToast(result.message || 'Không thể đổi mật khẩu.', 'error');
+        return;
+      }
+
+      setPasswordForm({
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: '',
+      });
+
+      showToast('Đổi mật khẩu thành công!', 'success');
+    } catch (error) {
+      console.error('Change password error:', error);
+      showToast('Không thể kết nối máy chủ.', 'error');
+    }
   };
+
 
   // Address Actions
-  const handleOpenAddAddress = () => {
-    setEditingAddressId(null);
+
+  const resetAddressForm = () => {
     setAddressForm({
-      label: '',
       recipientName: '',
       phone: '',
-      address: '',
-      city: 'Hà Nội',
-      deliveryWindow: 'Trước 23 Tháng Chạp',
-      notes: '',
+      province: '',
+      district: '',
+      ward: '',
+      detailAddress: '',
+      note: '',
       isDefault: false,
     });
+  };
+
+  const handleOpenAddAddress = () => {
+    setEditingAddressId(null);
+    resetAddressForm();
     setAddressModalOpen(true);
   };
 
-  const handleOpenEditAddress = (addr: SavedAddress) => {
+  const handleOpenEditAddress = (addr: CustomerAddress) => {
     setEditingAddressId(addr.id);
+
     setAddressForm({
-      label: addr.label,
       recipientName: addr.recipientName,
       phone: addr.phone,
-      address: addr.address,
-      city: addr.city,
-      deliveryWindow: addr.deliveryWindow,
-      notes: addr.notes,
+      province: addr.province,
+      district: addr.district,
+      ward: addr.ward,
+      detailAddress: addr.detailAddress,
+      note: addr.note || '',
       isDefault: addr.isDefault,
     });
+
     setAddressModalOpen(true);
   };
 
-  const handleSaveAddress = (e: React.FormEvent) => {
+  // Thêm hoặc cập nhật địa chỉ
+  const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!addressForm.label || !addressForm.recipientName || !addressForm.phone || !addressForm.address) {
-      showToast('Vui lòng điền đầy đủ các thông tin bắt buộc.', 'error');
+
+    if (
+      !addressForm.recipientName.trim() ||
+      !addressForm.phone.trim() ||
+      !addressForm.province.trim() ||
+      !addressForm.district.trim() ||
+      !addressForm.ward.trim() ||
+      !addressForm.detailAddress.trim()
+    ) {
+      showToast('Vui lòng nhập đầy đủ thông tin bắt buộc.', 'error');
       return;
     }
 
-    if (editingAddressId) {
-      setSavedAddresses((prev) =>
-        prev.map((item) => {
-          if (item.id === editingAddressId) {
-            return {
-              ...item,
-              ...addressForm,
-              isDefault: addressForm.isDefault,
-            };
-          }
-          return addressForm.isDefault ? { ...item, isDefault: false } : item;
-        })
-      );
-      showToast(`Đã cập nhật địa chỉ "${addressForm.label}"!`, 'success');
-    } else {
-      const newAddr: SavedAddress = {
-        id: `addr-${Date.now()}`,
-        ...addressForm,
-      };
-      setSavedAddresses((prev) => {
-        if (addressForm.isDefault) {
-          return [newAddr, ...prev.map((a) => ({ ...a, isDefault: false }))];
+    if (!/^0\d{9}$/.test(addressForm.phone)) {
+      showToast('Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0.', 'error');
+      return;
+    }
+
+    try {
+      setAddressSubmitting(true);
+
+      const isEditing = Boolean(editingAddressId);
+
+      const response = await fetch(
+        isEditing
+          ? `/api/customers/addresses/${editingAddressId}`
+          : '/api/customers/addresses',
+        {
+          method: isEditing ? 'PATCH' : 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          credentials: 'include',
+          body: JSON.stringify(addressForm),
         }
-        return [...prev, newAddr];
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể lưu địa chỉ.');
+      }
+
+      await loadCustomerAddresses();
+
+      setAddressModalOpen(false);
+      resetAddressForm();
+
+      showToast(
+        isEditing
+          ? 'Cập nhật địa chỉ thành công!'
+          : 'Thêm địa chỉ nhận quà thành công!',
+        'success'
+      );
+    } catch (error) {
+      console.error('Save address error:', error);
+      showToast(
+        error instanceof Error ? error.message : 'Không thể lưu địa chỉ.',
+        'error'
+      );
+    } finally {
+      setAddressSubmitting(false);
+    }
+  };
+
+  // Đặt địa chỉ mặc định
+  const handleSetDefaultAddress = async (id: string) => {
+    try {
+      const response = await fetch(`/api/customers/addresses/${id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          action: 'set-default',
+        }),
       });
-      showToast(`Đã thêm địa chỉ giao nhận "${addressForm.label}" vào sổ!`, 'success');
-    }
-    setAddressModalOpen(false);
-  };
 
-  const handleSetDefaultAddress = (id: string) => {
-    setSavedAddresses((prev) =>
-      prev.map((item) => ({
-        ...item,
-        isDefault: item.id === id,
-      }))
-    );
-    showToast('Đã đặt làm địa chỉ nhận quà mặc định.', 'success');
-  };
+      const result = await response.json();
 
-  const handleDeleteAddress = (id: string, label: string) => {
-    if (confirm(`Quý khách có chắc chắn muốn xóa địa chỉ "${label}" khỏi sổ giao hàng?`)) {
-      setSavedAddresses((prev) => prev.filter((item) => item.id !== id));
-      showToast(`Đã xóa địa chỉ "${label}".`, 'info');
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể đặt địa chỉ mặc định.');
+      }
+
+      await loadCustomerAddresses();
+
+      showToast('Đã đặt làm địa chỉ nhận quà mặc định.', 'success');
+    } catch (error) {
+      console.error('Set default address error:', error);
+      showToast(
+        error instanceof Error ? error.message : 'Không thể đặt địa chỉ mặc định.',
+        'error'
+      );
     }
   };
 
-  const handleDownloadSampleExcel = () => {
-    showToast('Đang tải file mẫu: "Mau_Danh_Sach_Phan_Bo_Qua_Tet_2027.xlsx"...', 'info');
-  };
+  // Xóa địa chỉ
+  const handleDeleteAddress = async (id: string, recipientName: string) => {
+    if (!confirm(`Bạn có chắc chắn muốn xóa địa chỉ của "${recipientName}"?`)) {
+      return;
+    }
 
-  const handleSimulateExcelImport = () => {
-    setExcelSimulated(true);
-    setTimeout(() => {
-      const importedMock: SavedAddress[] = [
-        {
-          id: `addr-batch-1`,
-          label: 'Chi nhánh Hải Phòng - Văn phòng Cảng',
-          isDefault: false,
-          recipientName: 'Đặng Tuấn Kiệt (Phó GĐ Vận hành)',
-          phone: '0904 999 888',
-          address: 'Tòa nhà TD Plaza, Lê Hồng Phong, Q. Ngô Quyền',
-          city: 'Hải Phòng',
-          deliveryWindow: '20/01/2027',
-          notes: 'Giao giờ hành chính, kèm 20 phong bao lì xì Đinh Mùi.',
-        },
-        {
-          id: `addr-batch-2`,
-          label: 'Văn phòng Đại diện Cần Thơ - Đồng Bằng Sông Cửu Long',
-          isDefault: false,
-          recipientName: 'Vũ Bích Hạnh (Trưởng đại diện Tây Nam Bộ)',
-          phone: '0979 333 444',
-          address: 'Vincom Plaza Xuân Khánh, 209 Đường 30/4, Ninh Kiều',
-          city: 'Cần Thơ',
-          deliveryWindow: '21/01/2027',
-          notes: 'Kiểm đếm hộp quà sơn mài và thiệp chúc lãnh đạo.',
-        },
-      ];
-      setSavedAddresses((prev) => [...prev, ...importedMock]);
-      setExcelModalOpen(false);
-      setExcelSimulated(false);
-      showToast('Đã trích xuất & nạp thành công 2 địa chỉ chi nhánh từ file Excel!', 'success');
-    }, 900);
+    try {
+      const response = await fetch(`/api/customers/addresses/${id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể xóa địa chỉ.');
+      }
+
+      await loadCustomerAddresses();
+
+      showToast('Đã xóa địa chỉ nhận quà.', 'success');
+    } catch (error) {
+      console.error('Delete address error:', error);
+      showToast(
+        error instanceof Error ? error.message : 'Không thể xóa địa chỉ.',
+        'error'
+      );
+    }
   };
 
   return (
@@ -466,7 +583,7 @@ export const AccountView: React.FC = () => {
                   <i className="fa-solid fa-circle-check text-amber-400 text-xs" title="Tài khoản VIP Đã Xác Minh"></i>
                 </div>
                 <p className="text-xs text-amber-300/80 font-medium truncate">
-                  {currentUser.position || (currentUser.role === 'b2b' ? 'Quản lý thu mua cấp cao' : 'Khách hàng VIP')}
+                  {currentUser.position || (currentUser.role === 'b2b' ? 'Quản lý thu mua cấp cao' : 'Khách hàng')}
                 </p>
                 <span className="inline-block mt-1 bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] px-2 py-0.5 rounded-full font-semibold truncate max-w-full">
                   {currentUser.companyName || 'Tài khoản cá nhân'}
@@ -723,8 +840,8 @@ export const AccountView: React.FC = () => {
                           <div className="flex items-center space-x-2 text-xs text-amber-300/80">
                             <i className="fa-solid fa-shield-halved text-amber-400"></i>
                             <span>
-                              {ord.status === 'delivered'
-                                ? 'Hóa đơn điện tử VAT đã gửi qua email kế toán'
+                              {ord.hasVatInvoice
+                                ? 'Yêu cầu xuất hóa đơn VAT đã được ghi nhận'
                                 : 'Cam kết bảo hiểm vận chuyển vỡ hỏng 100%'}
                             </span>
                           </div>
@@ -760,7 +877,7 @@ export const AccountView: React.FC = () => {
                               className="px-4 py-2 rounded-xl bg-red-950/80 hover:bg-red-900/80 border border-amber-500/30 text-amber-200 text-xs font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer"
                             >
                               <i className="fa-solid fa-file-pdf text-amber-400"></i>
-                              <span>Tải hóa đơn VAT</span>
+                              <span>hóa đơn VAT</span>
                             </button>
 
                             <button
@@ -838,7 +955,8 @@ export const AccountView: React.FC = () => {
                             className="w-full bg-red-950/70 border border-amber-500/30 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
                           />
                         </div>
-
+                        {currentUser?.role === 'b2b' && (
+                        <>
                         <div className="space-y-1.5">
                           <label className="block text-xs font-semibold text-amber-200/90">
                             Chức Vụ / Phòng Ban <span className="text-red-400">*</span>
@@ -851,6 +969,8 @@ export const AccountView: React.FC = () => {
                             className="w-full bg-red-950/70 border border-amber-500/30 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
                           />
                         </div>
+                        </>
+                        )}
 
                         <div className="space-y-1.5">
                           <label className="block text-xs font-semibold text-amber-200/90">
@@ -879,8 +999,9 @@ export const AccountView: React.FC = () => {
                         </div>
                       </div>
                     </div>
-
-                    {/* Section 2: Enterprise Details */}
+                    {currentUser?.role === 'b2b' && (
+                    <>
+                    {/* Section 2: Enterprise Details */}                    
                     <div>
                       <h3 className="text-base font-bold font-serif-tet text-amber-200 border-b border-amber-500/20 pb-2 mb-4 flex items-center gap-2">
                         <i className="fa-solid fa-building text-amber-400"></i>
@@ -967,12 +1088,14 @@ export const AccountView: React.FC = () => {
                         </div>
                       </div>
                     </div>
+                    </>
+                    )}
 
                     {/* Submit Button */}
                     <div className="pt-4 border-t border-amber-500/20 flex flex-wrap items-center justify-between gap-4">
                       <p className="text-xs text-amber-200/70">
                         <i className="fa-solid fa-lock text-amber-400 mr-1.5"></i>
-                        Thông tin doanh nghiệp được bảo mật theo tiêu chuẩn ISO/IEC 27001.
+                        Thông tin được bảo mật theo tiêu chuẩn ISO/IEC 27001.
                       </p>
                       <button
                         type="submit"
@@ -983,44 +1106,6 @@ export const AccountView: React.FC = () => {
                       </button>
                     </div>
                   </form>
-
-                  {/* Section 3: Dedicated Account Manager */}
-                  <div className="p-5 rounded-2xl bg-gradient-to-r from-red-950/80 to-[#3b080c] border border-amber-500/30 flex flex-col md:flex-row items-center justify-between gap-4">
-                    <div className="flex items-center space-x-4">
-                      <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-amber-400 to-amber-200 flex items-center justify-center text-red-950 font-bold text-lg shadow-md shrink-0">
-                        HM
-                      </div>
-                      <div>
-                        <div className="flex items-center space-x-2">
-                          <h4 className="text-sm font-bold text-white">Chuyên Viên Cố Vấn B2B Phụ Trách: Hoàng Thị Mai</h4>
-                          <span className="bg-amber-400/20 text-amber-300 text-[10px] font-bold px-2 py-0.5 rounded">
-                            VIP Manager
-                          </span>
-                        </div>
-                        <p className="text-xs text-amber-200/75 mt-0.5">
-                          Túc trực 24/7 hỗ trợ duyệt mẫu sơn mài, điều chỉnh lịch giao nhận và xuất hợp đồng khẩn cấp.
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center space-x-3 shrink-0">
-                      <a
-                        href="tel:09188882027"
-                        className="px-4 py-2 rounded-xl bg-amber-400 text-red-950 text-xs font-bold hover:brightness-110 transition flex items-center space-x-1.5"
-                      >
-                        <i className="fa-solid fa-phone"></i>
-                        <span>0918 888 2027</span>
-                      </a>
-                      <a
-                        href="https://zalo.me"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-4 py-2 rounded-xl bg-red-900/80 border border-amber-500/40 text-amber-200 text-xs font-bold hover:bg-red-800 transition flex items-center space-x-1.5"
-                      >
-                        <i className="fa-solid fa-comment-dots"></i>
-                        <span>Zalo B2B</span>
-                      </a>
-                    </div>
-                  </div>
 
                   {/* Section 4: Security & Password */}
                   <div className="pt-4 border-t border-amber-500/20">
@@ -1035,6 +1120,7 @@ export const AccountView: React.FC = () => {
                         </label>
                         <input
                           type="password"
+                          required
                           placeholder="••••••••"
                           value={passwordForm.currentPassword}
                           onChange={(e) =>
@@ -1049,6 +1135,8 @@ export const AccountView: React.FC = () => {
                         </label>
                         <input
                           type="password"
+                          required
+                          minLength={6}
                           placeholder="••••••••"
                           value={passwordForm.newPassword}
                           onChange={(e) =>
@@ -1063,6 +1151,8 @@ export const AccountView: React.FC = () => {
                         </label>
                         <input
                           type="password"
+                          required
+                          minLength={6}
                           placeholder="••••••••"
                           value={passwordForm.confirmPassword}
                           onChange={(e) =>
@@ -1085,144 +1175,131 @@ export const AccountView: React.FC = () => {
               </div>
             )}
 
-            {/* TAB 3: ADDRESSES ("Sổ địa chỉ nhận quà") */}
+            {/* TAB 3: ADDRESSES */}
             {activeTab === 'addresses' && (
               <div className="space-y-6">
-                {/* Header Action Bar */}
+                {/* Header */}
                 <div className="bg-[#4a0d0d]/70 backdrop-blur-md border border-amber-500/25 rounded-2xl p-6 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                   <div>
                     <h2 className="text-xl font-bold font-serif-tet text-white">
-                      Sổ Địa Chỉ Phân Bổ Quà Tết Toàn Quốc
+                      Sổ Địa Chỉ Nhận Quà
                     </h2>
-                    <p className="text-xs text-amber-100/75 mt-1 max-w-xl">
-                      Hỗ trợ điều phối giao quà phân tán đến từng chi nhánh, nhà máy, văn phòng đại diện hoặc tư gia đối tác trên 63 tỉnh thành.
+                    <p className="text-xs text-amber-100/75 mt-1">
+                      Quản lý thông tin người nhận và địa chỉ giao quà Tết.
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-                    <button
-                      type="button"
-                      onClick={() => setExcelModalOpen(true)}
-                      className="px-4 py-2.5 rounded-xl bg-red-950/90 hover:bg-red-900 border border-amber-500/40 text-amber-200 text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer"
-                    >
-                      <i className="fa-solid fa-file-excel text-emerald-400"></i>
-                      <span>Nhập File Excel Phân Bổ</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleOpenAddAddress}
-                      className="btn-gold px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wide flex items-center space-x-1.5 shadow-md cursor-pointer"
-                    >
-                      <i className="fa-solid fa-plus text-red-950"></i>
-                      <span>+ Thêm Địa Chỉ Mới</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={handleOpenAddAddress}
+                    className="btn-gold px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wide flex items-center space-x-1.5 shadow-md cursor-pointer"
+                  >
+                    <i className="fa-solid fa-plus text-red-950"></i>
+                    <span>Thêm Địa Chỉ Mới</span>
+                  </button>
                 </div>
 
-                {/* Info Notice */}
-                <div className="p-4 rounded-xl bg-gradient-to-r from-amber-500/15 via-red-950/40 to-amber-500/10 border border-amber-500/30 text-xs text-amber-200/90 flex items-start gap-3">
-                  <i className="fa-solid fa-truck-ramp-box text-amber-400 text-base mt-0.5 shrink-0"></i>
-                  <div className="space-y-1">
-                    <p className="font-semibold text-amber-300">
-                      Giao quà hẹn giờ & Tra cứu hành trình độc quyền:
-                    </p>
-                    <p className="text-[11px] text-amber-100/80 leading-relaxed">
-                      Mỗi điểm nhận đều được nhân viên bưu tá EleGift gọi xác nhận trước khi giao, đồng kiểm niêm phong nguyên vẹn hộp sơn mài và gửi tin nhắn SMS thông báo hoàn tất đến ban quản lý thu mua.
+                {/* Loading */}
+                {addressLoading && (
+                  <div className="text-center py-10 text-amber-200 text-sm">
+                    <i className="fa-solid fa-spinner fa-spin mr-2"></i>
+                    Đang tải danh sách địa chỉ...
+                  </div>
+                )}
+
+                {/* Empty state */}
+                {!addressLoading && savedAddresses.length === 0 && (
+                  <div className="bg-[#4a0d0d]/70 border border-amber-500/25 rounded-2xl p-10 text-center">
+                    <i className="fa-solid fa-map-location-dot text-4xl text-amber-400 mb-4"></i>
+                    <h3 className="text-white font-bold text-base">
+                      Chưa có địa chỉ nhận quà
+                    </h3>
+                    <p className="text-xs text-amber-200/70 mt-2">
+                      Hãy thêm địa chỉ để thuận tiện cho những lần đặt quà tiếp theo.
                     </p>
                   </div>
-                </div>
+                )}
 
-                {/* Address Cards Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  {savedAddresses.map((addr) => (
-                    <div
-                      key={addr.id}
-                      className={`rounded-2xl p-5 border shadow-xl flex flex-col justify-between space-y-4 transition-all ${
-                        addr.isDefault
-                          ? 'bg-gradient-to-b from-[#520f12] to-[#3a080c] border-amber-400/60 shadow-amber-500/10'
-                          : 'bg-[#4a0d0d]/70 border-amber-500/25 hover:border-amber-400/40'
-                      }`}
-                    >
-                      <div className="space-y-3">
-                        {/* Header */}
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center space-x-2">
+                {/* Address Cards */}
+                {!addressLoading && savedAddresses.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {savedAddresses.map((addr) => (
+                      <div
+                        key={addr.id}
+                        className={`rounded-2xl p-5 border shadow-xl flex flex-col justify-between space-y-4 transition-all ${
+                          addr.isDefault
+                            ? 'bg-gradient-to-b from-[#520f12] to-[#3a080c] border-amber-400/60 shadow-amber-500/10'
+                            : 'bg-[#4a0d0d]/70 border-amber-500/25 hover:border-amber-400/40'
+                        }`}
+                      >
+                        <div className="space-y-3">
+                          {/* Header */}
+                          <div className="flex items-start justify-between gap-2">
                             <span className="font-bold text-white text-sm font-serif-tet">
-                              {addr.label}
+                              {addr.recipientName}
                             </span>
+
+                            {addr.isDefault ? (
+                              <span className="bg-amber-400 text-red-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase shrink-0">
+                                Mặc định
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleSetDefaultAddress(addr.id)}
+                                className="text-[11px] text-amber-300/80 hover:text-amber-200 underline cursor-pointer"
+                              >
+                                Đặt làm mặc định
+                              </button>
+                            )}
                           </div>
-                          {addr.isDefault ? (
-                            <span className="bg-amber-400 text-red-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase shrink-0">
-                              Mặc định
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleSetDefaultAddress(addr.id)}
-                              className="text-[11px] text-amber-300/80 hover:text-amber-200 underline cursor-pointer"
-                            >
-                              Đặt làm mặc định
-                            </button>
-                          )}
-                        </div>
 
-                        {/* Recipient info */}
-                        <div className="text-xs space-y-1 text-red-100/90">
-                          <p className="font-semibold text-amber-200 flex items-center gap-1.5">
-                            <i className="fa-solid fa-user text-amber-400 text-[11px]"></i>
-                            <span>{addr.recipientName}</span>
-                          </p>
-                          <p className="flex items-center gap-1.5 text-amber-100/80">
-                            <i className="fa-solid fa-phone text-amber-400 text-[11px]"></i>
-                            <span>{addr.phone}</span>
-                          </p>
-                          <p className="flex items-start gap-1.5 pt-1 text-amber-100/90 leading-relaxed">
-                            <i className="fa-solid fa-location-dot text-amber-400 text-[11px] mt-0.5 shrink-0"></i>
-                            <span>
-                              {addr.address}, {addr.city}
-                            </span>
-                          </p>
-                          <p className="flex items-center gap-1.5 text-[11px] text-amber-300 pt-1 font-medium">
-                            <i className="fa-solid fa-calendar-check text-amber-400 text-[11px]"></i>
-                            <span>Hẹn ngày: {addr.deliveryWindow}</span>
-                          </p>
-                          {addr.notes && (
-                            <p className="text-[11px] text-amber-100/60 bg-red-950/60 p-2 rounded-lg border border-amber-500/15 italic">
-                              &ldquo;{addr.notes}&rdquo;
+                          {/* Recipient info */}
+                          <div className="text-xs space-y-2 text-red-100/90">
+                            <p className="flex items-center gap-1.5 text-amber-100/80">
+                              <i className="fa-solid fa-phone text-amber-400"></i>
+                              {addr.phone}
                             </p>
-                          )}
-                        </div>
-                      </div>
 
-                      {/* Footer Actions */}
-                      <div className="pt-3 border-t border-amber-500/20 flex items-center justify-between text-xs">
-                        <span className="text-[11px] text-emerald-400 flex items-center gap-1">
-                          <i className="fa-solid fa-circle-check text-[10px]"></i>
-                          Tuyến giao hỏa tốc
-                        </span>
-                        <div className="flex items-center space-x-2">
+                            <p className="flex items-start gap-1.5 text-amber-100/90 leading-relaxed">
+                              <i className="fa-solid fa-location-dot text-amber-400 mt-0.5"></i>
+                              <span>
+                                {addr.detailAddress}, {addr.ward}, {addr.district}, {addr.province}
+                              </span>
+                            </p>
+
+                            {addr.note && (
+                              <p className="text-[11px] text-amber-100/60 bg-red-950/60 p-2 rounded-lg border border-amber-500/15 italic">
+                                Ghi chú: {addr.note}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Footer Actions */}
+                        <div className="pt-3 border-t border-amber-500/20 flex justify-end items-center gap-2">
                           <button
                             type="button"
                             onClick={() => handleOpenEditAddress(addr)}
-                            className="px-3 py-1.5 rounded-lg bg-red-950/80 hover:bg-red-900 border border-amber-500/30 text-amber-300 hover:text-white transition cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg bg-red-950/80 hover:bg-red-900 border border-amber-500/30 text-amber-300 hover:text-white transition cursor-pointer text-xs"
                           >
-                            <i className="fa-solid fa-pen mr-1 text-[10px]"></i>
+                            <i className="fa-solid fa-pen mr-1"></i>
                             Sửa
                           </button>
+
                           <button
                             type="button"
-                            onClick={() => handleDeleteAddress(addr.id, addr.label)}
-                            className="px-3 py-1.5 rounded-lg bg-red-950/80 hover:bg-red-900 border border-red-500/30 text-red-300 hover:text-red-200 transition cursor-pointer"
+                            onClick={() => handleDeleteAddress(addr.id, addr.recipientName)}
+                            className="px-3 py-1.5 rounded-lg bg-red-950/80 hover:bg-red-900 border border-red-500/30 text-red-300 hover:text-red-200 transition cursor-pointer text-xs"
                           >
-                            <i className="fa-solid fa-trash mr-1 text-[10px]"></i>
+                            <i className="fa-solid fa-trash mr-1"></i>
                             Xóa
                           </button>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1235,7 +1312,7 @@ export const AccountView: React.FC = () => {
                     <div>
                       <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/15 text-amber-300 text-xs font-semibold mb-1">
                         <i className="fa-solid fa-file-invoice text-xs"></i>
-                        <span>THÔNG TIN XUẤT HÓA ĐƠN ĐIỆN TỬ GTGT (VAT 8%)</span>
+                        <span>THÔNG TIN XUẤT HÓA ĐƠN ĐIỆN TỬ GTGT</span>
                       </div>
                       <h2 className="text-xl font-bold font-serif-tet text-white">
                         Hồ Sơ Thuế Doanh Nghiệp Mặc Định
@@ -1294,10 +1371,7 @@ export const AccountView: React.FC = () => {
                       <div className="flex justify-end pt-2">
                         <button
                           type="button"
-                          onClick={() => {
-                            setIsEditingDefaultVat(false);
-                            showToast('Đã lưu cấu hình thông tin xuất HĐĐT mặc định!', 'success');
-                          }}
+                          onClick={handleSaveDefaultVat}
                           className="btn-gold px-6 py-2 rounded-xl text-xs font-bold"
                         >
                           Lưu Cấu Hình Thuế
@@ -1335,14 +1409,14 @@ export const AccountView: React.FC = () => {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="text-lg font-bold font-serif-tet text-white">
-                        Danh Sách Hóa Đơn Điện Tử Đã Phát Hành
+                        Danh Sách Đơn Hàng Yêu Cầu Xuất Hóa Đơn VAT
                       </h3>
                       <p className="text-xs text-amber-200/75">
                         Hóa đơn điện tử có mã của cơ quan thuế theo Nghị định 123/2020/NĐ-CP & Thông tư 78/2021/TT-BTC.
                       </p>
                     </div>
                     <span className="text-xs bg-red-950/90 text-amber-300 border border-amber-500/30 px-3 py-1 rounded-full font-semibold">
-                      Tổng số: {invoices.length} HĐĐT
+                      Tổng số: {invoices.length} yêu cầu
                     </span>
                   </div>
 
@@ -1352,91 +1426,106 @@ export const AccountView: React.FC = () => {
                       <thead>
                         <tr className="border-b border-amber-500/20 text-amber-300/80 uppercase text-[10px] tracking-wider font-bold">
                           <th className="py-3 px-3">Số HĐ / Ký Hiệu</th>
-                          <th className="py-3 px-3">Ngày Ký</th>
+                          <th className="py-3 px-3">Ngày đặt hàng</th>
                           <th className="py-3 px-3">Đơn Hàng</th>
-                          <th className="py-3 px-3 text-right">Tiền Trước Thuế</th>
-                          <th className="py-3 px-3 text-right">VAT (8%)</th>
+                          <th className="py-3 px-3 text-right">Giá trị đơn hàng</th>
+                          <th className="py-3 px-3 text-right">VAT</th>
                           <th className="py-3 px-3 text-right">Tổng Thanh Toán</th>
                           <th className="py-3 px-3 text-center">Trạng Thái Thuế</th>
                           <th className="py-3 px-3 text-right">Thao Tác</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-amber-500/10">
-                        {invoices.map((inv) => (
-                          <tr key={inv.id} className="hover:bg-red-950/40 transition">
-                            <td className="py-3.5 px-3">
-                              <span className="font-mono font-bold text-amber-300 text-sm block">
-                                {inv.invoiceNumber}
-                              </span>
-                              <span className="text-[10px] text-amber-200/60 block font-mono">
-                                Ký hiệu: {inv.symbol}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-3 text-amber-100/90 whitespace-nowrap">
-                              {inv.issueDate}
-                            </td>
-                            <td className="py-3.5 px-3">
-                              <span className="font-bold text-white block">{inv.orderCode}</span>
-                              <span className="text-[11px] text-amber-200/60 line-clamp-1 max-w-[200px]">
-                                {inv.orderItemsSummary}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-3 text-right text-amber-200/90 font-medium">
-                              {formatVND(inv.subtotal)}
-                            </td>
-                            <td className="py-3.5 px-3 text-right text-amber-300/80">
-                              {formatVND(inv.vatAmount)}
-                            </td>
-                            <td className="py-3.5 px-3 text-right font-serif-tet font-bold text-amber-300 text-sm">
-                              {formatVND(inv.grandTotal)}
-                            </td>
-                            <td className="py-3.5 px-3 text-center whitespace-nowrap">
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold">
-                                <i className="fa-solid fa-check text-[9px]"></i>
-                                Mã CQT Hợp Lệ
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-3 text-right whitespace-nowrap">
-                              <div className="flex items-center justify-end space-x-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedInvoice(inv)}
-                                  className="px-2.5 py-1.5 rounded-lg bg-amber-400 text-red-950 font-bold hover:brightness-110 transition cursor-pointer text-[11px]"
-                                  title="Xem bản thể hiện HĐĐT"
-                                >
-                                  <i className="fa-solid fa-eye mr-1"></i>
-                                  Xem
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    showToast(
-                                      `Đang tải bản thể hiện PDF hóa đơn số ${inv.invoiceNumber}...`,
-                                      'info'
-                                    )
-                                  }
-                                  className="px-2.5 py-1.5 rounded-lg bg-red-950/80 border border-amber-500/30 text-amber-300 hover:text-white transition cursor-pointer text-[11px]"
-                                  title="Tải file PDF"
-                                >
-                                  <i className="fa-solid fa-file-pdf"></i>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    showToast(
-                                      `Đang tải dữ liệu gốc XML (Hợp lệ thuế) hóa đơn số ${inv.invoiceNumber}...`,
-                                      'info'
-                                    )
-                                  }
-                                  className="px-2.5 py-1.5 rounded-lg bg-red-950/80 border border-amber-500/30 text-amber-300 hover:text-white transition cursor-pointer text-[11px]"
-                                  title="Tải file XML gốc"
-                                >
-                                  <i className="fa-solid fa-file-code"></i>
-                                </button>
+                        {invoices.length > 0 ? (
+                          invoices.map((inv) => (
+                            <tr key={inv.id} className="hover:bg-red-950/40 transition">
+                              <td className="py-3.5 px-3">
+                                <span className="font-mono font-bold text-amber-300 text-sm block">
+                                  {inv.invoiceNumber}
+                                </span>
+                                <span className="text-[10px] text-amber-200/60 block font-mono">
+                                  Ký hiệu: {inv.symbol}
+                                </span>
+                              </td>
+
+                              <td className="py-3.5 px-3 text-amber-100/90 whitespace-nowrap">
+                                {inv.issueDate}
+                              </td>
+
+                              <td className="py-3.5 px-3">
+                                <span className="font-bold text-white block">{inv.orderCode}</span>
+                                <span className="text-[11px] text-amber-200/60 line-clamp-1 max-w-[200px]">
+                                  {inv.orderItemsSummary}
+                                </span>
+                              </td>
+
+                              <td className="py-3.5 px-3 text-right text-amber-200/90 font-medium">
+                                {formatVND(inv.subtotal)}
+                              </td>
+
+                              <td className="py-3.5 px-3 text-right text-amber-300/80">
+                                {formatVND(inv.vatAmount)}
+                              </td>
+
+                              <td className="py-3.5 px-3 text-right font-serif-tet font-bold text-amber-300 text-sm">
+                                {formatVND(inv.grandTotal)}
+                              </td>
+
+                              <td className="py-3.5 px-3 text-center whitespace-nowrap">
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-[10px] font-bold">
+                                    <i className="fa-solid fa-clock text-[9px]"></i>
+                                    Chờ phát hành
+                                  </span>
+                              </td>
+
+                              <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                                <div className="flex items-center justify-end space-x-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedInvoice(inv)}
+                                    className="px-2.5 py-1.5 rounded-lg bg-amber-400 text-red-950 font-bold hover:brightness-110 transition cursor-pointer text-[11px]"
+                                    title="Xem thông tin yêu cầu xuất hóa đơn"
+                                  >
+                                    <i className="fa-solid fa-eye mr-1"></i>
+                                    Xem
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled
+                                    title="Hóa đơn chưa được phát hành"
+                                    className="px-2.5 py-1.5 rounded-lg bg-red-950/40 border border-amber-500/20 text-amber-300/40 cursor-not-allowed text-[11px]"
+                                  >
+                                    <i className="fa-solid fa-file-pdf"></i>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled
+                                    title="Hóa đơn chưa được phát hành"
+                                    className="px-2.5 py-1.5 rounded-lg bg-red-950/40 border border-amber-500/20 text-amber-300/40 cursor-not-allowed text-[11px]"
+                                  >
+                                    <i className="fa-solid fa-file-code"></i>
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={8} className="py-12 text-center">
+                              <div className="flex flex-col items-center gap-3">
+                                <i className="fa-solid fa-file-invoice text-3xl text-amber-500/40"></i>
+                                <p className="text-amber-100/80 font-medium">
+                                  Bạn chưa có hóa đơn VAT nào.
+                                </p>
+                                <p className="text-amber-200/50 text-xs">
+                                  Hóa đơn sẽ được hiển thị tại đây sau khi đơn hàng được xuất hóa đơn.
+                                </p>
                               </div>
                             </td>
                           </tr>
-                        ))}
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -1533,13 +1622,17 @@ export const AccountView: React.FC = () => {
         )}
 
         {/* Add/Edit Address Modal */}
+        {/* Add/Edit Address Modal */}
         {addressModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-            <div className="bg-gradient-to-b from-[#3d080c] to-[#1e0406] border border-amber-400/50 rounded-2xl p-6 sm:p-7 max-w-lg w-full shadow-2xl space-y-5">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto">
+            <div className="bg-gradient-to-b from-[#3d080c] to-[#1e0406] border border-amber-400/50 rounded-2xl p-6 sm:p-7 max-w-lg w-full shadow-2xl space-y-5 my-8">
               <div className="flex items-center justify-between pb-3 border-b border-amber-500/20">
                 <h4 className="font-serif-tet font-bold text-lg text-amber-200">
-                  {editingAddressId ? 'Chỉnh Sửa Địa Chỉ Nhận Quà' : 'Thêm Địa Chỉ Nhận Quà Mới'}
+                  {editingAddressId
+                    ? 'Chỉnh Sửa Địa Chỉ Nhận Quà'
+                    : 'Thêm Địa Chỉ Nhận Quà Mới'}
                 </h4>
+
                 <button
                   type="button"
                   onClick={() => setAddressModalOpen(false)}
@@ -1550,110 +1643,153 @@ export const AccountView: React.FC = () => {
               </div>
 
               <form onSubmit={handleSaveAddress} className="space-y-4 text-xs">
+                {/* Recipient name */}
                 <div className="space-y-1">
                   <label className="font-semibold text-amber-200">
-                    Tên Nhãn Điểm Giao / Chi Nhánh <span className="text-red-400">*</span>
+                    Tên Người Nhận *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="VD: Chi nhánh Cần Thơ, Nhà máy Bắc Ninh..."
-                    value={addressForm.label}
-                    onChange={(e) => setAddressForm({ ...addressForm, label: e.target.value })}
-                    className="w-full bg-red-950/80 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400 text-xs"
+                    value={addressForm.recipientName}
+                    onChange={(e) =>
+                      setAddressForm({ ...addressForm, recipientName: e.target.value })
+                    }
+                    placeholder="Nhập tên người nhận"
+                    className="w-full bg-red-950/80 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400"
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="font-semibold text-amber-200">
-                      Họ Tên Người Nhận <span className="text-red-400">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="VD: Trần Văn B (Giám đốc CN)"
-                      value={addressForm.recipientName}
-                      onChange={(e) => setAddressForm({ ...addressForm, recipientName: e.target.value })}
-                      className="w-full bg-red-950/80 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400 text-xs"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="font-semibold text-amber-200">
-                      Số Điện Thoại <span className="text-red-400">*</span>
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      placeholder="VD: 0912 888 999"
-                      value={addressForm.phone}
-                      onChange={(e) => setAddressForm({ ...addressForm, phone: e.target.value })}
-                      className="w-full bg-red-950/80 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400 text-xs"
-                    />
-                  </div>
-                </div>
-
+                {/* Phone */}
                 <div className="space-y-1">
                   <label className="font-semibold text-amber-200">
-                    Địa Chỉ Chi Tiết (Số nhà, Tòa nhà, Đường) <span className="text-red-400">*</span>
+                    Số Điện Thoại *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    maxLength={10}
+                    minLength={10}
+                    inputMode="numeric"
+                    pattern="0[0-9]{9}"
+                    value={addressForm.phone}
+                    onChange={(e) =>
+                      setAddressForm({
+                        ...addressForm,
+                        phone: e.target.value.replace(/\D/g, '').slice(0, 10),
+                      })
+                    }
+                    placeholder="0912345678"
+                    className="w-full bg-red-950/80 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+
+                {/* Province */}
+                <div className="space-y-1">
+                  <label className="font-semibold text-amber-200">
+                    Tỉnh / Thành Phố *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="VD: Tòa nhà Landmark 81, 720A Điện Biên Phủ, P.22, Bình Thạnh"
-                    value={addressForm.address}
-                    onChange={(e) => setAddressForm({ ...addressForm, address: e.target.value })}
-                    className="w-full bg-red-950/80 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400 text-xs"
+                    value={addressForm.province}
+                    onChange={(e) =>
+                      setAddressForm({ ...addressForm, province: e.target.value })
+                    }
+                    placeholder="Nhập tỉnh/thành phố"
+                    className="w-full bg-red-950/80 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400"
                   />
                 </div>
 
+                {/* District and ward */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="font-semibold text-amber-200">Tỉnh / Thành Phố</label>
+                    <label className="font-semibold text-amber-200">
+                      Quận / Huyện *
+                    </label>
                     <input
                       type="text"
-                      value={addressForm.city}
-                      onChange={(e) => setAddressForm({ ...addressForm, city: e.target.value })}
-                      className="w-full bg-red-950/80 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400 text-xs"
+                      required
+                      value={addressForm.district}
+                      onChange={(e) =>
+                        setAddressForm({ ...addressForm, district: e.target.value })
+                      }
+                      placeholder="Nhập quận/huyện"
+                      className="w-full bg-red-950/80 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="font-semibold text-amber-200">Ngày / Khung Giờ Hẹn Giao</label>
+                    <label className="font-semibold text-amber-200">
+                      Phường / Xã *
+                    </label>
                     <input
                       type="text"
-                      placeholder="VD: 20/01/2027 (Trước 23 Tháng Chạp)"
-                      value={addressForm.deliveryWindow}
-                      onChange={(e) => setAddressForm({ ...addressForm, deliveryWindow: e.target.value })}
-                      className="w-full bg-red-950/80 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400 text-xs"
+                      required
+                      value={addressForm.ward}
+                      onChange={(e) =>
+                        setAddressForm({ ...addressForm, ward: e.target.value })
+                      }
+                      placeholder="Nhập phường/xã"
+                      className="w-full bg-red-950/80 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400"
                     />
                   </div>
                 </div>
 
+                {/* Detailed address */}
                 <div className="space-y-1">
-                  <label className="font-semibold text-amber-200">Ghi Chú Giao Hàng Đặc Biệt</label>
+                  <label className="font-semibold text-amber-200">
+                    Địa Chỉ Chi Tiết *
+                  </label>
                   <input
                     type="text"
-                    placeholder="VD: Giao giờ hành chính, gọi trước 30p, kiểm đếm tại quầy lễ tân"
-                    value={addressForm.notes}
-                    onChange={(e) => setAddressForm({ ...addressForm, notes: e.target.value })}
-                    className="w-full bg-red-950/80 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400 text-xs"
+                    required
+                    value={addressForm.detailAddress}
+                    onChange={(e) =>
+                      setAddressForm({ ...addressForm, detailAddress: e.target.value })
+                    }
+                    placeholder="Số nhà, tên đường, tòa nhà..."
+                    className="w-full bg-red-950/80 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400"
                   />
                 </div>
 
+                {/* Note */}
+                <div className="space-y-1">
+                  <label className="font-semibold text-amber-200">
+                    Ghi Chú
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={addressForm.note}
+                    onChange={(e) =>
+                      setAddressForm({ ...addressForm, note: e.target.value })
+                    }
+                    placeholder="Ví dụ: Giao giờ hành chính, gọi trước khi giao..."
+                    className="w-full bg-red-950/80 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400 resize-none"
+                  />
+                </div>
+
+                {/* Default address */}
                 <div className="pt-2">
                   <label className="flex items-center space-x-2 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={addressForm.isDefault}
-                      onChange={(e) => setAddressForm({ ...addressForm, isDefault: e.target.checked })}
+                      onChange={(e) =>
+                        setAddressForm({
+                          ...addressForm,
+                          isDefault: e.target.checked,
+                        })
+                      }
                       className="rounded border-amber-400 text-amber-500 focus:ring-0 bg-red-950/90 w-4 h-4 cursor-pointer"
                     />
-                    <span className="text-amber-200 font-medium">Đặt làm địa chỉ nhận quà mặc định</span>
+                    <span className="text-amber-200 font-medium">
+                      Đặt làm địa chỉ nhận quà mặc định
+                    </span>
                   </label>
                 </div>
 
+                {/* Buttons */}
                 <div className="pt-3 flex justify-end space-x-3 border-t border-amber-500/20">
                   <button
                     type="button"
@@ -1662,89 +1798,20 @@ export const AccountView: React.FC = () => {
                   >
                     Hủy bỏ
                   </button>
+
                   <button
                     type="submit"
-                    className="btn-gold px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wide cursor-pointer"
+                    disabled={addressSubmitting}
+                    className="btn-gold px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wide cursor-pointer disabled:opacity-50"
                   >
-                    Lưu Địa Chỉ
+                    {addressSubmitting
+                      ? 'Đang lưu...'
+                      : editingAddressId
+                        ? 'Cập Nhật'
+                        : 'Lưu Địa Chỉ'}
                   </button>
                 </div>
               </form>
-            </div>
-          </div>
-        )}
-
-        {/* Batch Excel Import Modal */}
-        {excelModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-            <div className="bg-gradient-to-b from-[#3d080c] to-[#1e0406] border border-amber-400/50 rounded-2xl p-6 sm:p-7 max-w-lg w-full shadow-2xl space-y-5">
-              <div className="flex items-center justify-between pb-3 border-b border-amber-500/20">
-                <div className="flex items-center space-x-2">
-                  <i className="fa-solid fa-file-excel text-emerald-400 text-lg"></i>
-                  <h4 className="font-serif-tet font-bold text-lg text-amber-200">
-                    Phân Bổ Quà Tặng Bằng File Excel
-                  </h4>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setExcelModalOpen(false)}
-                  className="w-7 h-7 rounded-full bg-red-950 text-amber-300 flex items-center justify-center cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div className="space-y-4 text-xs text-amber-100/90">
-                <p>
-                  Giải pháp dành cho doanh nghiệp có hàng trăm chi nhánh hoặc đối tác: Tải file mẫu của EleGift, điền danh sách địa chỉ nhận quà và tải lên để hệ thống tự động đồng bộ.
-                </p>
-
-                <div className="p-3.5 rounded-xl bg-red-950/70 border border-amber-500/20 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-amber-300">File mẫu chuẩn EleGift:</span>
-                    <button
-                      type="button"
-                      onClick={handleDownloadSampleExcel}
-                      className="text-amber-400 hover:underline font-bold flex items-center gap-1"
-                    >
-                      <i className="fa-solid fa-download"></i> Tải file .xlsx mẫu
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-amber-200/70">
-                    Bao gồm các cột: Tên chi nhánh, Họ tên người nhận, SĐT, Địa chỉ, Tỉnh thành, Ngày giao hẹn ước, Ghi chú.
-                  </p>
-                </div>
-
-                {/* Simulated Drag & Drop Zone */}
-                <div
-                  onClick={handleSimulateExcelImport}
-                  className="border-2 border-dashed border-amber-400/40 rounded-2xl p-8 text-center bg-red-950/40 hover:bg-red-900/40 hover:border-amber-300 transition-all cursor-pointer space-y-2"
-                >
-                  <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center mx-auto text-xl">
-                    <i className="fa-solid fa-cloud-arrow-up"></i>
-                  </div>
-                  <p className="font-bold text-white text-xs">
-                    {excelSimulated ? 'Đang trích xuất dữ liệu...' : 'Nhấn vào đây để tải lên file Excel (.xlsx / .csv)'}
-                  </p>
-                  <p className="text-[11px] text-amber-200/60">
-                    Hoặc kéo thả file bảng tính phân bổ chi nhánh của doanh nghiệp vào đây
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-between pt-2">
-                  <span className="text-[11px] text-amber-300/80">
-                    <i className="fa-solid fa-shield-halved text-amber-400 mr-1"></i>
-                    Bảo mật tuyệt đối danh sách đối tác B2B
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleSimulateExcelImport}
-                    className="btn-gold px-5 py-2.5 rounded-xl text-xs font-bold"
-                  >
-                    Nạp Dữ Liệu Demo 2 Điểm
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
         )}
@@ -1761,24 +1828,42 @@ export const AccountView: React.FC = () => {
                   </div>
                   <div className="text-[10px] text-gray-500">Độc lập - Tự do - Hạnh phúc</div>
                   <h3 className="text-xl font-bold font-serif text-gray-900 mt-2">
-                    HÓA ĐƠN GIÁ TRỊ GIA TĂNG (VAT)
+                      CHI TIẾT YÊU CẦU XUẤT HÓA ĐƠN VAT
                   </h3>
                   <div className="text-xs text-gray-600 italic">
-                    (Bản thể hiện của hóa đơn điện tử - Nghị định 123/2020/NĐ-CP)
+                    CHỨNG TỪ XÁC NHẬN THÔNG TIN ĐĂNG KÝ XUẤT HÓA ĐƠN
                   </div>
                 </div>
 
-                <div className="text-right text-xs space-y-0.5 font-mono">
+                <div className="text-right text-xs space-y-2 font-mono">
                   <div>
-                    Ký hiệu: <strong>{selectedInvoice.symbol}</strong>
+                    Mã đơn hàng:
+                    <strong className="text-red-700 ml-1">
+                      {selectedInvoice.orderCode}
+                    </strong>
                   </div>
+
                   <div>
-                    Số: <strong className="text-red-700 text-sm">{selectedInvoice.invoiceNumber}</strong>
+                    Ngày đặt hàng: {selectedInvoice.issueDate}
                   </div>
-                  <div className="text-[11px] text-gray-500">Ngày lập: {selectedInvoice.issueDate}</div>
-                  <div className="mt-1">
-                    <span className="bg-green-100 text-green-800 text-[10px] font-bold px-2 py-0.5 rounded-full inline-block">
-                      Mã CQT: {selectedInvoice.cqtCode}
+
+                  <div className="mt-2 p-3 rounded-lg bg-amber-50 border border-amber-200 text-left space-y-2">
+                    <div>
+                      <span className="text-gray-600">Số hóa đơn:</span>
+                      <strong className="block text-amber-800">
+                        Chưa được cấp
+                      </strong>
+                    </div>
+
+                    <div>
+                      <span className="text-gray-600">Mã cơ quan thuế (CQT):</span>
+                      <strong className="block text-amber-800">
+                        Chưa được cấp
+                      </strong>
+                    </div>
+
+                    <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-1 rounded-full inline-block">
+                      CHỜ PHÁT HÀNH
                     </span>
                   </div>
                 </div>
@@ -1847,37 +1932,20 @@ export const AccountView: React.FC = () => {
               </div>
 
               {/* Digital Signature Stamp */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-3 border-t border-gray-200 text-xs">
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 space-y-0.5">
-                  <div className="flex items-center gap-1.5 font-bold">
-                    <i className="fa-solid fa-signature text-emerald-600"></i>
-                    <span>SIGNATURE VALID - ĐÃ KÝ ĐIỆN TỬ</span>
+              <div className="pt-4 border-t border-gray-200">
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-900">
+                  <div className="font-bold mb-1">
+                    <i className="fa-solid fa-clock mr-1"></i>
+                    Yêu cầu xuất hóa đơn đang chờ xử lý
                   </div>
-                  <div className="text-[11px]">Ký bởi: CÔNG TY CỔ PHẦN QUÀ TẶNG CAO CẤP ELEGIFT VIỆT NAM</div>
-                  <div className="text-[10px] text-emerald-700">Ngày ký: {selectedInvoice.issueDate} 14:30:22 (GMT+7)</div>
+                  <p>
+                    Thông tin này được ghi nhận từ đơn hàng của bạn.
+                    Hóa đơn điện tử chính thức sẽ được cập nhật sau khi
+                    đơn vị bán hàng hoàn tất việc phát hành.
+                  </p>
                 </div>
 
-                <div className="flex items-center space-x-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      window.print();
-                    }}
-                    className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold transition flex items-center gap-1.5"
-                  >
-                    <i className="fa-solid fa-print"></i>
-                    <span>In Hóa Đơn</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      showToast(`Đang tải file PDF hóa đơn số ${selectedInvoice.invoiceNumber}...`, 'info');
-                    }}
-                    className="px-4 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold transition flex items-center gap-1.5"
-                  >
-                    <i className="fa-solid fa-file-pdf"></i>
-                    <span>Tải PDF</span>
-                  </button>
+                <div className="flex justify-end mt-4">
                   <button
                     type="button"
                     onClick={() => setSelectedInvoice(null)}

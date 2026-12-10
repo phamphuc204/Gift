@@ -26,6 +26,7 @@ import {
   CartCalculationResult,
 } from '../domain/pricing';
 
+import { signOut as authSignOut } from 'next-auth/react';
 
 
 export const INITIAL_USER: UserProfile = {
@@ -67,9 +68,14 @@ interface AppContextType {
     password?: string,
     role?: 'b2b' | 'personal',
     rememberMe?: boolean
-  ) => boolean;
-  register: (profileData: Partial<UserProfile>) => boolean;
-  updateUserProfile: (profileData: Partial<UserProfile>) => void;
+  ) => Promise<boolean>;
+  register: (
+  profileData: Partial<UserProfile> & {
+    password: string;
+    confirmPassword: string;
+  }
+  ) => Promise<boolean>;
+  updateUserProfile: (profileData: Partial<UserProfile>) => Promise<boolean>;
   logout: () => void;
 
   addToCart: (
@@ -137,8 +143,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const [couponCode, setCouponCode] = useState<string>('');
   const [couponApplied, setCouponApplied] = useState<boolean>(false);
 
-  const [currentUser, setCurrentUser] =
-    useState<UserProfile | null>(INITIAL_USER);
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
 
   const [orders, setOrders] = useState<Order[]>([]);
 
@@ -253,27 +258,70 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
     setSessionId(currentSessionId);
   }, []);
+  // ============================================
+  // RESTORE CUSTOMER SESSION
+  // ============================================
 
+  useEffect(() => {
+    let cancelled = false;
+
+    const restoreCustomerSession = async () => {
+      try {
+        const response = await fetch('/api/customers/me', {
+          method: 'GET',
+          credentials: 'include',
+          cache: 'no-store',
+        });
+
+        if (!response.ok) {
+          if (!cancelled) {
+            setCurrentUser(null);
+          }
+          return;
+        }
+
+        const result = await response.json();
+
+        if (!cancelled) {
+          setCurrentUser(
+            result.success ? result.customer : null
+          );
+        }
+      } catch (error) {
+        console.error('Restore customer session error:', error);
+
+        if (!cancelled) {
+          setCurrentUser(null);
+        }
+      }
+    };
+
+    restoreCustomerSession();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   // ============================================
   // CART API - GET CART
   // ============================================
 
-  const syncCartFromApi = async (currentSessionId: string) => {
+  const syncCartFromApi = async (currentSessionId?: string) => {
     try {
-      const response = await fetch(
-        `/api/cart?sessionId=${encodeURIComponent(currentSessionId)}`,
-        {
-          method: 'GET',
-          cache: 'no-store',
-        }
-      );
+      const cartUrl = currentSessionId
+        ? `/api/cart?sessionId=${encodeURIComponent(currentSessionId)}`
+        : '/api/cart';
+
+      const response = await fetch(cartUrl, {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'include',
+      });
 
       const result: CartApiResponse = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || 'Không thể tải giỏ hàng.'
-        );
+        throw new Error(result.message || 'Không thể tải giỏ hàng.');
       }
 
       const apiItems = result.data?.items || [];
@@ -296,12 +344,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       return mappedItems;
     } catch (error) {
       console.error('Lỗi đồng bộ giỏ hàng:', error);
-
       throw error;
     }
   };
 
-  // Tự động tải giỏ hàng khi đã có sessionId
+  // Tự động tải giỏ hàng khi thay đổi tài khoản hoặc sessionId
   useEffect(() => {
     if (!sessionId) return;
 
@@ -309,11 +356,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const loadCart = async () => {
       try {
+        setIsCartLoading(true);
+
         const response = await fetch(
           `/api/cart?sessionId=${encodeURIComponent(sessionId)}`,
           {
             method: 'GET',
             cache: 'no-store',
+            credentials: 'include',
           }
         );
 
@@ -364,7 +414,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       cancelled = true;
     };
-  }, [sessionId]);
+  }, [sessionId, currentUser?.id]);
 
   // Đảm bảo có sessionId trước khi gọi Cart API
   const ensureSessionId = (): string => {
@@ -419,128 +469,213 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   // LOGIN
   // ============================================
 
-  const login = (
+    const login = async (
     email: string,
-    _password?: string,
+    password?: string,
     role: 'b2b' | 'personal' = 'b2b',
-    _rememberMe?: boolean
-  ) => {
-    const isVingroup =
-      email.toLowerCase().includes('vingroup') ||
-      email === '' ||
-      email.toLowerCase().includes('admin');
+    rememberMe?: boolean
+  ): Promise<boolean> => {
+    try {
+      const response = await fetch('/api/customers/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          identifier: email.trim(),
+          password,
+          rememberMe,
+        }),
+      });
 
-    const user: UserProfile = {
-      id: `usr-${Date.now()}`,
-      name: isVingroup
-        ? 'Nguyễn Văn A'
-        : email.split('@')[0] || 'Khách Hàng VIP',
-      email: email || 'van.a@vingroup.net',
-      phone: '0912 345 678',
-      role,
-      companyName:
-        role === 'b2b'
-          ? isVingroup
-            ? 'Tập Đoàn Vingroup'
-            : 'Công Ty CP Đối Tác Doanh Nghiệp'
-          : undefined,
-      taxCode: role === 'b2b' ? '0101245486' : undefined,
-      position:
-        role === 'b2b'
-          ? 'Quản lý thu mua & Đối ngoại'
-          : 'Khách hàng thân thiết',
-      address: 'Tòa tháp Symphony, Chu Huy Mân, Long Biên',
-      city: 'Hà Nội',
-      tier: 'Gold',
-      accumulatedBoxes: 125,
-    };
+      const result = await response.json();
 
-    setCurrentUser(user);
+      if (!response.ok || !result.success) {
+        showToast(
+          result.message || 'Đăng nhập thất bại.',
+          'error'
+        );
+        return false;
+      }
 
-    showToast(
-      `Đăng nhập thành công! Chào mừng ${user.name}.`,
-      'success'
-    );
+      const customer = result.customer as UserProfile;
 
-    return true;
+      setCurrentUser(customer);
+
+      showToast(
+        `Đăng nhập thành công! Chào mừng ${customer.name}.`,
+        'success'
+      );
+
+      return true;
+    } catch (error) {
+      console.error('Customer login error:', error);
+
+      showToast('Không thể kết nối đến máy chủ.', 'error');
+      return false;
+    }
   };
-
   // ============================================
   // REGISTER
   // ============================================
 
-  const register = (profileData: Partial<UserProfile>) => {
-    const newUser: UserProfile = {
-      id: `usr-${Date.now()}`,
-      name: profileData.name || 'Quý Doanh Nghiệp',
-      email: profileData.email || 'doanhnghiep@company.vn',
-      phone: profileData.phone || '0912 345 678',
-      role: profileData.role || 'b2b',
 
-      companyName:
-        profileData.role === 'personal'
-          ? undefined
-          : profileData.companyName || 'Công Ty Cổ Phần Mới',
+  
+  const register = async (
+    profileData: Partial<UserProfile> & {
+      password: string;
+      confirmPassword: string;
+    }
+  ): Promise<boolean> => {
+    try {
+      const response = await fetch('/api/customers/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: profileData.name,
+          email: profileData.email,
+          phone: profileData.phone,
+          password: profileData.password,
+          confirmPassword: profileData.confirmPassword,
+          role: profileData.role,
+          companyName: profileData.companyName,
+          taxCode: profileData.taxCode,
+          position: profileData.position,
+          city: profileData.city,
+        }),
+      });
 
-      taxCode:
-        profileData.role === 'personal'
-          ? undefined
-          : profileData.taxCode || '0109988776',
+      const result = await response.json();
 
-      position:
-        profileData.role === 'personal'
-          ? 'Khách hàng cá nhân'
-          : profileData.position || 'Đại diện ủy quyền thu mua',
+      if (!response.ok || !result.success) {
+        showToast(
+          result.message || 'Đăng ký tài khoản thất bại.',
+          'error'
+        );
+        return false;
+      }
 
-      address: profileData.address || 'Hà Nội',
-      city: profileData.city || 'Hà Nội',
-      tier: 'Gold',
-      accumulatedBoxes: 0,
-    };
+      // API hiện tại trả customer trực tiếp trong result.customer
+      const customer = result.customer;
 
-    setCurrentUser(newUser);
+      if (!customer) {
+        showToast('Không nhận được thông tin khách hàng.', 'error');
+        return false;
+      }
 
-    showToast(
-      `Tạo tài khoản thành công! Chào mừng ${newUser.name} đến với EleGift.`,
-      'success'
-    );
+      const newUser: UserProfile = {
+        id: customer.id,
+        name: customer.name,
+        email: customer.email,
+        phone: customer.phone,
+        role: customer.role,
+        companyName: customer.companyName,
+        taxCode: customer.taxCode,
+        position: customer.position,
+        address: customer.address,
+        city: customer.city,
+        tier: customer.tier,
+        accumulatedBoxes: customer.accumulatedBoxes,
+      };
 
-    return true;
+      setCurrentUser(newUser);
+
+      showToast(
+        `Tạo tài khoản thành công! Chào mừng ${newUser.name} đến với EleGift.`,
+        'success'
+      );
+
+      return true;
+    } catch (error) {
+      console.error('Register API error:', error);
+
+      showToast(
+        'Không thể kết nối máy chủ. Vui lòng thử lại!',
+        'error'
+      );
+
+      return false;
+    }
   };
+
+
 
   // ============================================
   // UPDATE USER PROFILE
   // ============================================
 
-  const updateUserProfile = (
+  const updateUserProfile = async (
     profileData: Partial<UserProfile>
-  ) => {
-    setCurrentUser((prev) => {
-      if (!prev) return null;
+  ): Promise<boolean> => {
+    try {
+      const response = await fetch('/api/customers/me', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify(profileData),
+      });
 
-      return {
-        ...prev,
-        ...profileData,
-      };
-    });
+      const result = await response.json();
 
-    showToast(
-      'Đã lưu và đồng bộ thông tin tài khoản & doanh nghiệp thành công!',
-      'success'
-    );
+      if (!response.ok || !result.success) {
+        showToast(result.message || 'Không thể cập nhật hồ sơ.', 'error');
+        return false;
+      }
+
+      setCurrentUser(result.customer);
+
+      showToast('Đã cập nhật thông tin tài khoản thành công!', 'success');
+      return true;
+    } catch (error) {
+      console.error('Update profile error:', error);
+      showToast('Không thể kết nối máy chủ.', 'error');
+      return false;
+    }
   };
 
   // ============================================
   // LOGOUT
   // ============================================
 
-  const logout = () => {
-    setCurrentUser(null);
+  const logout = async () => {
+    try {
+      // 1. Đăng xuất phiên Google Auth.js
+      await authSignOut({
+        redirect: false,
+      });
 
-    showToast(
-      'Đã đăng xuất tài khoản an toàn.',
-      'info'
-    );
+      // 2. Xóa phiên đăng nhập khách hàng EleGift
+      const response = await fetch('/api/customers/logout', {
+        method: 'POST',
+        credentials: 'include',
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        showToast(
+          result.message || 'Không thể đăng xuất.',
+          'error'
+        );
+        return;
+      }
+
+      // 3. Xóa người dùng khỏi giao diện
+      setCurrentUser(null);
+
+      showToast(
+        'Đã đăng xuất tài khoản an toàn.',
+        'info'
+      );
+    } catch (error) {
+      console.error('Logout error:', error);
+      showToast('Không thể kết nối máy chủ.', 'error');
+    }
   };
 
   // ============================================
@@ -550,11 +685,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const addToCart = async (
     product: Product,
     quantity = 1,
-    variant = 'do-phu-quy',
+    variant?: string,
     variantLabel?: string
   ) => {
     try {
       const currentSessionId = ensureSessionId();
+
+      // Lấy đúng ID SKU từ dữ liệu sản phẩm
+      let productSkuId: string;
+
+      if (product.variants && product.variants.length > 0) {
+        const selectedVariant = product.variants.find(
+          (item) => item.id === variant
+        );
+
+        // Tương thích với ID cũ: do-phu-quy
+        const isLegacyDefaultVariant =
+          !selectedVariant && (!variant || variant === 'do-phu-quy');
+
+        if (selectedVariant) {
+          productSkuId = selectedVariant.id;
+        } else if (isLegacyDefaultVariant) {
+          productSkuId = product.variants[0].id;
+        } else {
+          throw new Error('Phiên bản sản phẩm không hợp lệ.');
+        }
+      } else {
+        // Sản phẩm không có nhiều phiên bản: dùng SKU mặc định
+        productSkuId = product.sku;
+      }
+
+      console.log('Dữ liệu thêm giỏ hàng:', {
+        productId: product.id,
+        productSkuId,
+        quantity,
+        variantLabel,
+      });
 
       const response = await fetch('/api/cart', {
         method: 'POST',
@@ -564,7 +730,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         body: JSON.stringify({
           sessionId: currentSessionId,
           productId: product.id,
-          productSkuId: variant,
+          productSkuId,
           quantity,
         }),
       });
@@ -816,7 +982,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     }));
 
     const newOrder: Order = {
-      id: `ord-${Date.now()}`,
+      id: crypto.randomUUID(),
       orderCode: newOrderCode,
       createdAt: dateFormatted,
       status: 'packaging',

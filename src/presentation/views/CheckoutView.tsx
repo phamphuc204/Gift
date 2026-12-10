@@ -5,37 +5,41 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, {  useEffect,useState } from 'react';
 import { useApp } from '../../application/AppContext';
 import { formatVND } from '../../domain/pricing';
 import type { Order } from '../../domain/types';
+import type { CustomerAddress } from '../../domain/types';
 
 export const CheckoutView: React.FC = () => {
   const { cartItems, cartTotals, navigateTo, showToast, clearCart, couponCode, couponApplied, } = useApp();
 
   const [form, setForm] = useState({
-    recipientName: 'Nguyễn Hoàng Nam',
-    phone: '0988 234 567',
-    email: 'hoangnam.b2b@vietcorp.vn',
-    city: 'Hà Nội',
-    district: 'Quận Hoàn Kiếm',
-    address: 'Tầng 15, Tòa tháp Capital Tower, 109 Trần Hưng Đạo',
-    deliveryTime: 'Giao trước ngày 23 Tháng Chạp (Tết Ông Táo) - Ưu tiên hàng đầu',
+    recipientName: '',
+    phone: '',
+    email: '',
+    city: '',
+    district: '',
+    address: '',
+    deliveryTime: '',
     // Corporate Requirements
-    requireVat: true,
-    companyName: 'Công Ty CP Tập Đoàn Đầu Tư & Thương Mại Việt Nam',
-    taxCode: '0108928392',
-    companyAddress: '109 Trần Hưng Đạo, P. Cửa Nam, Quận Hoàn Kiếm, TP. Hà Nội',
-    invoiceEmail: 'ketoan@vietcorp.vn',
-    giftCard: true,
-    customNotes:
-      'Giao kèm 25 túi xách lụa đỏ đồng bộ và phong bao lì xì Đinh Mùi 2027.',
+    requireVat: false,
+    companyName: '',
+    taxCode: '',
+    companyAddress: '',
+    invoiceEmail: '',
+    giftCard: false,
+    customNotes:'',
     paymentMethod: 'vietqr' as 'vietqr' | 'cod' | 'b2b-contract',
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [completedOrderCode, setCompletedOrderCode] = useState<string | null>(null);
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
+  // Sổ địa chỉ nhận quà
+  const [savedAddresses, setSavedAddresses] = useState<CustomerAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [addressLoading, setAddressLoading] = useState(false);
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -130,6 +134,96 @@ export const CheckoutView: React.FC = () => {
     } finally {
       setIsSubmitting(false);
     }
+  };
+  // ============================================
+  // LOAD CUSTOMER ADDRESSES
+  // ============================================
+  useEffect(() => {
+    const loadAddresses = async () => {
+      setAddressLoading(true);
+
+      try {
+        const response = await fetch('/api/customers/addresses', {
+          method: 'GET',
+          credentials: 'include',
+          cache: 'no-store',
+        });
+
+        // Khách chưa đăng nhập vẫn được tiếp tục thanh toán
+        if (response.status === 401) {
+          setSavedAddresses([]);
+          return;
+        }
+
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể tải sổ địa chỉ.');
+        }
+
+        // Hỗ trợ cấu trúc response của API
+        const addresses: CustomerAddress[] =
+          result.data?.addresses ??
+          result.addresses ??
+          (Array.isArray(result.data) ? result.data : []);
+
+        setSavedAddresses(addresses);
+
+        if (addresses.length > 0) {
+          const defaultAddress =
+            addresses.find((item) => item.isDefault) ?? addresses[0];
+
+          setSelectedAddressId(defaultAddress.id);
+
+          setForm((prev) => ({
+            ...prev,
+            recipientName: defaultAddress.recipientName,
+            phone: defaultAddress.phone,
+            city: defaultAddress.province,
+            district: defaultAddress.district,
+            address: [
+              defaultAddress.detailAddress,
+              defaultAddress.ward,
+            ]
+              .filter(Boolean)
+              .join(', '),
+          }));
+        }
+      } 
+      catch (error) {
+        console.error('Lỗi tải địa chỉ:', error);
+        setSavedAddresses([]);
+      } 
+      finally {
+        setAddressLoading(false);
+      }
+    };
+
+    loadAddresses();
+  }, []);
+  const handleSelectSavedAddress = (addressId: string) => {
+  setSelectedAddressId(addressId);
+
+    const selectedAddress = savedAddresses.find(
+      (item) => item.id === addressId
+    );
+
+    if (!selectedAddress) return;
+
+    setForm((prev) => ({
+      ...prev,
+      recipientName: selectedAddress.recipientName,
+      phone: selectedAddress.phone,
+      city: selectedAddress.province,
+      district: selectedAddress.district,
+      address: [
+        selectedAddress.detailAddress,
+        selectedAddress.ward,
+      ]
+        .filter(Boolean)
+        .join(', '),
+    }));
+
+    showToast('Đã cập nhật địa chỉ giao hàng.', 'success');
   };
 
   if (completedOrderCode) {
@@ -300,6 +394,54 @@ export const CheckoutView: React.FC = () => {
                       </p>
                     </div>
                   </div>
+                  {/* Saved Address Selector */}
+                  <div className="space-y-2 p-4 rounded-xl bg-amber-500/5 border border-amber-500/20">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-amber-300 flex items-center gap-2">
+                        <i className="fa-solid fa-book-bookmark"></i>
+                        Chọn từ sổ địa chỉ nhận quà
+                      </label>
+
+                      <button
+                        type="button"
+                        onClick={() => navigateTo('account')}
+                        className="text-[11px] text-amber-400 hover:text-amber-200 underline"
+                      >
+                        Quản lý địa chỉ
+                      </button>
+                    </div>
+
+                    {addressLoading ? (
+                      <p className="text-xs text-amber-200/60">
+                        <i className="fa-solid fa-spinner fa-spin mr-2"></i>
+                        Đang tải địa chỉ...
+                      </p>
+                    ) : savedAddresses.length > 0 ? (
+                      <select
+                        value={selectedAddressId}
+                        onChange={(e) => handleSelectSavedAddress(e.target.value)}
+                        className="w-full bg-red-950 border border-amber-500/30 text-amber-100 px-3.5 py-3 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-amber-400/50"
+                      >
+                        {savedAddresses.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.recipientName} - {item.phone}
+                            {item.isDefault ? ' (Mặc định)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className="text-xs text-red-200/70">
+                        Bạn chưa có địa chỉ đã lưu. Vui lòng nhập thông tin giao hàng bên dưới.
+                      </p>
+                    )}
+
+                    {savedAddresses.length > 0 && (
+                      <p className="text-[10px] text-amber-200/50">
+                        <i className="fa-solid fa-circle-info mr-1"></i>
+                        Bạn vẫn có thể chỉnh sửa thông tin giao hàng riêng cho đơn hàng này.
+                      </p>
+                    )}
+                  </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
@@ -352,36 +494,28 @@ export const CheckoutView: React.FC = () => {
                       <label className="text-xs font-semibold text-amber-200">
                         Tỉnh / Thành phố <span className="text-amber-400">*</span>
                       </label>
-                      <select
+                      <input
+                        type="text"
+                        required
                         value={form.city}
                         onChange={(e) => setForm({ ...form, city: e.target.value })}
-                        className="w-full bg-red-950/90 border border-amber-500/25 text-amber-100 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-amber-400/50 shadow-inner cursor-pointer"
-                      >
-                        <option value="Hà Nội">Hà Nội</option>
-                        <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
-                        <option value="Đà Nẵng">Đà Nẵng</option>
-                        <option value="Hải Phòng">Hải Phòng</option>
-                        <option value="Bình Dương">Bình Dương</option>
-                        <option value="Tỉnh thành khác">Tỉnh thành khác...</option>
-                      </select>
+                        placeholder="Nhập tỉnh / thành phố"
+                        className="w-full bg-red-950/90 border border-amber-500/25 text-amber-100 placeholder-red-300/40 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-amber-400/50 shadow-inner"
+                      />
                     </div>
 
                     <div className="space-y-1.5">
                       <label className="text-xs font-semibold text-amber-200">
                         Quận / Huyện <span className="text-amber-400">*</span>
                       </label>
-                      <select
+                      <input
+                        type="text"
+                        required
                         value={form.district}
                         onChange={(e) => setForm({ ...form, district: e.target.value })}
-                        className="w-full bg-red-950/90 border border-amber-500/25 text-amber-100 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-amber-400/50 shadow-inner cursor-pointer"
-                      >
-                        <option value="Quận Hoàn Kiếm">Quận Hoàn Kiếm</option>
-                        <option value="Quận Ba Đình">Quận Ba Đình</option>
-                        <option value="Quận Hai Bà Trưng">Quận Hai Bà Trưng</option>
-                        <option value="Quận Cầu Giấy">Quận Cầu Giấy</option>
-                        <option value="Quận 1 (TP.HCM)">Quận 1 (TP.HCM)</option>
-                        <option value="Quận 3 (TP.HCM)">Quận 3 (TP.HCM)</option>
-                      </select>
+                        placeholder="Nhập quận / huyện"
+                        className="w-full bg-red-950/90 border border-amber-500/25 text-amber-100 placeholder-red-300/40 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-amber-400/50 shadow-inner"
+                      />
                     </div>
                   </div>
 
@@ -404,22 +538,13 @@ export const CheckoutView: React.FC = () => {
                       <i className="fa-regular fa-clock text-[11px] text-amber-400"></i>
                       Khung thời gian nhận quà Tết mong muốn
                     </label>
-                    <select
+                    <input
+                      type="text"
                       value={form.deliveryTime}
                       onChange={(e) => setForm({ ...form, deliveryTime: e.target.value })}
-                      className="w-full bg-red-950/90 border border-amber-500/25 text-amber-100 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-amber-400/50 shadow-inner cursor-pointer"
-                    >
-                      <option value="Giao trước ngày 23 Tháng Chạp (Tết Ông Táo) - Ưu tiên hàng đầu">
-                        Giao trước ngày 23 Tháng Chạp (Tết Ông Táo) - Ưu tiên hàng đầu
-                      </option>
-                      <option value="Giao giai đoạn 24 - 27 Tháng Chạp (Đúng đợt tổng kết năm)">
-                        Giao giai đoạn 24 - 27 Tháng Chạp (Đúng đợt tổng kết năm)
-                      </option>
-                      <option value="Giao hỏa tốc trong 24 giờ">Giao hỏa tốc trong 24 giờ</option>
-                      <option value="Giao định kỳ theo danh sách nhiều chi nhánh (Hotline sẽ liên hệ)">
-                        Giao định kỳ theo danh sách nhiều chi nhánh (Hotline sẽ liên hệ)
-                      </option>
-                    </select>
+                      placeholder="Ví dụ: Giao ngày 20/01/2027, buổi sáng từ 8h - 11h"
+                      className="w-full bg-red-950/90 border border-amber-500/25 text-amber-100 placeholder-red-300/40 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-amber-400/50 shadow-inner"
+                    />
                   </div>
                 </div>
 
@@ -722,6 +847,12 @@ export const CheckoutView: React.FC = () => {
                       <span>Chiết khấu B2B ({cartTotals.discountPercentage}% mã TET2027):</span>
                       <span className="font-bold">
                         - {formatVND(cartTotals.discountAmount)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-gray-500">Thuế VAT (8%)</span>
+                      <span className="font-medium">
+                        {formatVND(cartTotals.vatAmount)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">

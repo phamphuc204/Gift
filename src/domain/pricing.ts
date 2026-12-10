@@ -82,11 +82,14 @@ export function calculateCartTotals(
   const shippingFee = 0;
   const isShippingFree = true;
 
-  // Amount before VAT
+  // Tiền hàng sau khi trừ mã giảm giá, chưa VAT
   const netAmount = Math.max(0, subtotal - discountAmount);
-  // VAT 8% (optional calculation, prices in screens are stated with VAT included or calculated)
-  const vatAmount = Math.round(netAmount * (vatRate / (1 + vatRate)));
-  const grandTotal = netAmount;
+
+  // Tính VAT trên tiền hàng sau giảm giá
+  const vatAmount = Math.round(netAmount * vatRate);
+
+  // Tổng thanh toán đã bao gồm VAT
+  const grandTotal = netAmount + vatAmount;
 
   return {
     totalBoxes,

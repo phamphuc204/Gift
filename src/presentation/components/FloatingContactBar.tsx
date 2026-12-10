@@ -7,9 +7,16 @@
 
 import React from 'react';
 import { useApp } from '../../application/AppContext';
+import { usePathname } from 'next/navigation';
 
 export const FloatingContactBar: React.FC = () => {
   const { navigateTo } = useApp();
+  const pathname = usePathname();
+
+  // Không hiển thị thanh liên hệ trong trang Admin
+  if (pathname.startsWith('/admin')) {
+    return null;
+  }
 
   return (
     <aside

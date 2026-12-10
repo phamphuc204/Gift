@@ -25,7 +25,7 @@ const PRESET_PROMPTS: PresetPrompt[] = [
   {
     label: 'Biếu sếp / Đối tác VIP',
     query:
-      'Tôi muốn tìm quà biếu đối tác nam cấp cao, ngân sách khoảng 3 triệu, thiết kế sang trọng sơn mài đỏ dát vàng và có rượu vang ngoại thượng hạng cùng hạt dinh dưỡng.',
+      'Tôi muốn tìm quà biếu đối tác nam cấp cao thiết kế sang trọng sơn mài đỏ dát vàng và có rượu vang ngoại thượng hạng cùng hạt dinh dưỡng.',
     budgetRange: '2.5-5',
     budgetLabel: '2.500.000đ - 5.000.000đ',
     recipient: 'Nam giới • Đối tác cấp cao B2B',
@@ -43,9 +43,9 @@ const PRESET_PROMPTS: PresetPrompt[] = [
     packaging: 'Hộp Gỗ Mộc Chạm Hoa Sen',
   },
   {
-    label: 'Doanh nghiệp 1 - 2 triệu',
+    label: 'Doanh nghiệp',
     query:
-      'Cần đặt 80 hộp quà tặng đối tác và khách hàng thân thiết của công ty, mức ngân sách 1.500.000đ / hộp, thiết kế sơn mài sang trọng và hóa đơn VAT.',
+      'Cần đặt 80 hộp quà tặng đối tác và khách hàng thân thiết của công ty, thiết kế sơn mài sang trọng và hóa đơn VAT.',
     budgetRange: '1-2.5',
     budgetLabel: '1.200.000đ - 1.800.000đ',
     recipient: 'Khách hàng thân thiết • Đối tác B2B',
@@ -78,7 +78,7 @@ export const AIAdvisorView: React.FC = () => {
   const { navigateTo, addToCart, showToast } = useApp();
 
   const [userInput, setUserInput] = useState<string>(
-    'Tôi muốn tìm quà biếu đối tác nam cấp cao, ngân sách khoảng 3 triệu, thiết kế sang trọng sơn mài đỏ dát vàng và có rượu vang ngoại thượng hạng cùng hạt dinh dưỡng.'
+    ''
   );
   const [selectedBudgetRange, setSelectedBudgetRange] = useState<string>('2.5-5');
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);

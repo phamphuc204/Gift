@@ -7,19 +7,45 @@
 
 import React, { useState } from 'react';
 import { useApp } from '../../application/AppContext';
-import { PRODUCTS, IMAGES } from '../../infrastructure/mockData';
+import { IMAGES } from '../../infrastructure/mockData';
 import { formatVND } from '../../domain/pricing';
 import { Product } from '../../domain/types';
 
 export const LacquerwareView: React.FC = () => {
   const { navigateTo, addToCart } = useApp();
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
   const [filterType, setFilterType] = useState<string>('all');
   const [searchWord, setSearchWord] = useState<string>('');
   const [sortOption, setSortOption] = useState<string>('bestseller');
+  React.useEffect(() => {
+    const fetchProducts = async () => {
+      try {
+        const response = await fetch('/api/products');
+        const result = await response.json();
 
-  // Lacquerware products are those in category 'son-mai' or with lacquerware tags
-  const lacquerProducts = PRODUCTS.filter((p) => p.category === 'son-mai');
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể tải sản phẩm.');
+        }
 
+        const productList = Array.isArray(result.data)
+          ? result.data
+          : result.data?.products;
+
+        setProducts(Array.isArray(productList) ? productList : []);
+      } catch (error) {
+        console.error('Lỗi tải sản phẩm sơn mài:', error);
+        setProducts([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchProducts();
+  }, []);
+  const lacquerProducts = products.filter(
+    (p) => p.category === 'son-mai'
+  );
   const filtered = lacquerProducts.filter((p) => {
     if (filterType === 'gold-leaf' && !p.badge?.includes('THẾP VÀNG') && !p.badge?.includes('ĐẶC BIỆT')) {
       return false;
@@ -208,8 +234,18 @@ export const LacquerwareView: React.FC = () => {
           </div>
 
           {/* Lacquer Boxes Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filtered.map((prod) => (
+          {loading ? (
+            <div className="text-center py-16 text-amber-300">
+              <i className="fa-solid fa-spinner fa-spin mr-2"></i>
+              Đang tải bộ sưu tập sơn mài...
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="text-center py-16 text-amber-200/70">
+              Không tìm thấy sản phẩm sơn mài phù hợp.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filtered.map((prod) => (
               <div
                 key={prod.id}
                 className="bg-gradient-to-b from-[#3a060a] to-[#250305] rounded-3xl border border-amber-500/30 overflow-hidden gold-card-shadow group hover:border-amber-300 transition-all duration-300 flex flex-col justify-between"
@@ -280,6 +316,7 @@ export const LacquerwareView: React.FC = () => {
               </div>
             ))}
           </div>
+          )}
         </section>
 
         {/* Section: Craftsmanship Story */}

@@ -1,33 +1,49 @@
 
+import { NextRequest, NextResponse } from 'next/server';
+
 import {
   getOrCreateCart,
-  findCartItem,
-  findProduct,
   getCartSummary,
+  updateCartItemQuantity,
+  removeCartItem,
 } from '../../../../../lib/cart-store';
+
+import { getCustomerSession } from '../../../../../lib/customer-session';
+
+export const runtime = 'nodejs';
 
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
+// ============================================
+// PATCH: CẬP NHẬT SỐ LƯỢNG
+// ============================================
+
 export async function PATCH(
-  request: Request,
+  request: NextRequest,
   { params }: RouteContext
 ) {
   try {
     const { id } = await params;
     const body = await request.json();
+
     const { sessionId, quantity } = body;
 
-    if (!sessionId) {
-      return Response.json(
+    const customerSession = await getCustomerSession();
+
+    if (
+      !customerSession &&
+      (typeof sessionId !== 'string' || !sessionId.trim())
+    ) {
+      return NextResponse.json(
         { success: false, message: 'Thiếu sessionId.' },
         { status: 400 }
       );
     }
 
     if (!Number.isInteger(quantity) || quantity <= 0) {
-      return Response.json(
+      return NextResponse.json(
         {
           success: false,
           message: 'Số lượng phải là số nguyên lớn hơn 0.',
@@ -36,84 +52,111 @@ export async function PATCH(
       );
     }
 
-    const cart = getOrCreateCart(sessionId);
-    const item = findCartItem(cart, id);
+    const cart = await getOrCreateCart(
+      typeof sessionId === 'string' ? sessionId.trim() : null,
+      customerSession?.customerId ?? null
+    );
 
-    if (!item) {
-      return Response.json(
-        { success: false, message: 'Không tìm thấy sản phẩm trong giỏ.' },
+    const updated = await updateCartItemQuantity(
+      cart,
+      id,
+      quantity
+    );
+
+    if (!updated) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Không tìm thấy sản phẩm trong giỏ.',
+        },
         { status: 404 }
       );
     }
 
-    const product = findProduct(item.productId);
+    const summary = await getCartSummary(cart);
 
-    if (!product || !product.inStock || quantity > product.stockCount) {
-      return Response.json(
-        { success: false, message: 'Số lượng vượt quá tồn kho.' },
-        { status: 400 }
-      );
-    }
-
-    item.quantity = quantity;
-    item.updatedAt = new Date().toISOString();
-    cart.updatedAt = new Date().toISOString();
-
-    return Response.json({
+    return NextResponse.json({
       success: true,
       message: 'Đã cập nhật số lượng.',
-      data: getCartSummary(cart),
+      data: summary,
     });
   } catch (error) {
-    console.error('PATCH /api/cart/items/[id] error:', error);
+    console.error('PATCH /api/cart/items/[id]:', error);
 
-    return Response.json(
-      { success: false, message: 'Không thể cập nhật giỏ hàng.' },
-      { status: 500 }
+    return NextResponse.json(
+      {
+        success: false,
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Không thể cập nhật giỏ hàng.',
+      },
+      { status: 400 }
     );
   }
 }
 
+// ============================================
+// DELETE: XÓA SẢN PHẨM KHỎI GIỎ
+// ============================================
+
 export async function DELETE(
-  request: Request,
+  request: NextRequest,
   { params }: RouteContext
 ) {
   try {
     const { id } = await params;
     const { searchParams } = new URL(request.url);
-    const sessionId = searchParams.get('sessionId');
 
-    if (!sessionId) {
-      return Response.json(
+    const sessionId = searchParams.get('sessionId');
+    const customerSession = await getCustomerSession();
+
+    if (
+      !customerSession &&
+      (!sessionId || !sessionId.trim())
+    ) {
+      return NextResponse.json(
         { success: false, message: 'Thiếu sessionId.' },
         { status: 400 }
       );
     }
 
-    const cart = getOrCreateCart(sessionId);
-    const item = findCartItem(cart, id);
+    const cart = await getOrCreateCart(
+      sessionId?.trim() || null,
+      customerSession?.customerId ?? null
+    );
 
-    if (!item) {
-      return Response.json(
-        { success: false, message: 'Không tìm thấy sản phẩm trong giỏ.' },
+    const removed = await removeCartItem(cart, id);
+
+    if (!removed) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Không tìm thấy sản phẩm trong giỏ.',
+        },
         { status: 404 }
       );
     }
 
-    cart.items = cart.items.filter((entry) => entry.id !== id);
-    cart.updatedAt = new Date().toISOString();
+    const summary = await getCartSummary(cart);
 
-    return Response.json({
+    return NextResponse.json({
       success: true,
       message: 'Đã xóa sản phẩm khỏi giỏ hàng.',
-      data: getCartSummary(cart),
+      data: summary,
     });
   } catch (error) {
-    console.error('DELETE /api/cart/items/[id] error:', error);
+    console.error('DELETE /api/cart/items/[id]:', error);
 
-    return Response.json(
-      { success: false, message: 'Không thể xóa sản phẩm.' },
-      { status: 500 }
+    return NextResponse.json(
+      {
+        success: false,
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Không thể xóa sản phẩm.',
+      },
+      { status: 400 }
     );
   }
 }

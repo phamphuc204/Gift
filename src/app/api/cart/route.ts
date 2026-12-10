@@ -1,47 +1,75 @@
 
+import { NextRequest, NextResponse } from 'next/server';
+
 import {
   getOrCreateCart,
-  findProduct,
   getCartSummary,
+  addCartItem,
+  clearCart,
 } from '../../../lib/cart-store';
 
+import { getCustomerSession } from '../../../lib/customer-session';
 
-export async function GET(request: Request) {
+export const runtime = 'nodejs';
+
+function errorResponse(error: unknown) {
+  const message =
+    error instanceof Error
+      ? error.message
+      : 'Đã xảy ra lỗi khi xử lý giỏ hàng.';
+
+  return NextResponse.json(
+    {
+      success: false,
+      message,
+    },
+    { status: 400 }
+  );
+}
+
+// ============================================
+// GET: LẤY GIỎ HÀNG
+// ============================================
+
+export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const sessionId = searchParams.get('sessionId');
 
-    if (!sessionId) {
-      return Response.json(
+    const customerSession = await getCustomerSession();
+
+    if (!customerSession && !sessionId?.trim()) {
+      return NextResponse.json(
         {
           success: false,
-          message: 'Thiếu sessionId.',
+          message: 'Không tìm thấy phiên giỏ hàng.',
         },
         { status: 400 }
       );
     }
 
-    const cart = getOrCreateCart(sessionId);
+    const cart = await getOrCreateCart(
+      sessionId?.trim() || null,
+      customerSession?.customerId ?? null
+    );
 
-    return Response.json({
+    const summary = await getCartSummary(cart);
+
+    return NextResponse.json({
       success: true,
-      message: 'Lấy giỏ hàng thành công.',
-      data: getCartSummary(cart),
+      data: summary,
     });
   } catch (error) {
-    console.error('GET /api/cart error:', error);
-
-    return Response.json(
-      {
-        success: false,
-        message: 'Không thể lấy thông tin giỏ hàng.',
-      },
-      { status: 500 }
-    );
+    console.error('[GET /api/cart]', error);
+    return errorResponse(error);
   }
 }
 
-export async function POST(request: Request) {
+// ============================================
+// POST: THÊM SẢN PHẨM VÀO GIỎ HÀNG
+// ============================================
+
+export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
@@ -52,139 +80,107 @@ export async function POST(request: Request) {
       quantity = 1,
     } = body;
 
-    if (!sessionId || !productId) {
-      return Response.json(
+    const customerSession = await getCustomerSession();
+
+    if (!customerSession && (
+      typeof sessionId !== 'string' || !sessionId.trim()
+    )) {
+      return NextResponse.json(
         {
           success: false,
-          message: 'Cần cung cấp sessionId và productId.',
+          message: 'Phiên giỏ hàng không hợp lệ.',
+        },
+        { status: 400 }
+      );
+    }
+
+    if (
+      typeof productId !== 'string' ||
+      !productId.trim()
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Sản phẩm không hợp lệ.',
         },
         { status: 400 }
       );
     }
 
     if (!Number.isInteger(quantity) || quantity <= 0) {
-      return Response.json(
+      return NextResponse.json(
         {
           success: false,
-          message: 'Số lượng phải là số nguyên lớn hơn 0.',
+          message: 'Số lượng sản phẩm không hợp lệ.',
         },
         { status: 400 }
       );
     }
 
-    const product = findProduct(productId);
-
-    if (!product) {
-      return Response.json(
-        { success: false, message: 'Không tìm thấy sản phẩm.' },
-        { status: 404 }
-      );
-    }
-
-    if (!product.inStock || product.stockCount < quantity) {
-      return Response.json(
-        { success: false, message: 'Sản phẩm không đủ tồn kho.' },
-        { status: 400 }
-      );
-    }
-
-    const skuId = productSkuId || 'standard';
-
-    // Nếu sản phẩm có danh sách phiên bản, kiểm tra phiên bản được chọn.
-    const variants = product.variants ?? [];
-    if (
-      variants.length > 0 &&
-      !variants.some((variant) => variant.id === skuId)
-    ) {
-      return Response.json(
-        { success: false, message: 'Phiên bản sản phẩm không hợp lệ.' },
-        { status: 400 }
-      );
-    }
-
-    const cart = getOrCreateCart(sessionId);
-
-    const existingItem = cart.items.find(
-      (item) =>
-        item.productId === productId &&
-        item.productSkuId === skuId
+    const cart = await getOrCreateCart(
+      typeof sessionId === 'string' ? sessionId.trim() : null,
+      customerSession?.customerId ?? null
     );
 
-    if (existingItem) {
-      const nextQuantity = existingItem.quantity + quantity;
-
-      if (nextQuantity > product.stockCount) {
-        return Response.json(
-          { success: false, message: 'Số lượng vượt quá tồn kho.' },
-          { status: 400 }
-        );
-      }
-
-      existingItem.quantity = nextQuantity;
-      existingItem.updatedAt = new Date().toISOString();
-    } else {
-      const timestamp = new Date().toISOString();
-
-      cart.items.push({
-        id: `item-${crypto.randomUUID()}`,
-        cartId: cart.id,
-        productId,
-        productSkuId: skuId,
-        quantity,
-        unitPrice: product.price,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-      });
-    }
-
-    cart.updatedAt = new Date().toISOString();
-
-    return Response.json(
-      {
-        success: true,
-        message: 'Đã thêm sản phẩm vào giỏ hàng.',
-        data: getCartSummary(cart),
-      },
-      { status: 201 }
+    await addCartItem(
+      cart,
+      productId.trim(),
+      typeof productSkuId === 'string'
+        ? productSkuId
+        : undefined,
+      quantity
     );
+
+    const summary = await getCartSummary(cart);
+
+    return NextResponse.json({
+      success: true,
+      message: 'Đã thêm sản phẩm vào giỏ hàng.',
+      data: summary,
+    });
   } catch (error) {
-    console.error('POST /api/cart/items error:', error);
-
-    return Response.json(
-      { success: false, message: 'Không thể thêm sản phẩm.' },
-      { status: 500 }
-    );
+    console.error('[POST /api/cart]', error);
+    return errorResponse(error);
   }
 }
 
-export async function DELETE(request: Request) {
+// ============================================
+// DELETE: XÓA TOÀN BỘ GIỎ HÀNG
+// ============================================
+
+export async function DELETE(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const sessionId = searchParams.get('sessionId');
 
-    if (!sessionId) {
-      return Response.json(
-        { success: false, message: 'Thiếu sessionId.' },
+    const customerSession = await getCustomerSession();
+
+    if (!customerSession && !sessionId?.trim()) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Không tìm thấy phiên giỏ hàng.',
+        },
         { status: 400 }
       );
     }
 
-    const cart = getOrCreateCart(sessionId);
+    const cart = await getOrCreateCart(
+      sessionId?.trim() || null,
+      customerSession?.customerId ?? null
+    );
 
-    cart.items = [];
-    cart.updatedAt = new Date().toISOString();
+    await clearCart(cart);
 
-    return Response.json({
+    const summary = await getCartSummary(cart);
+
+    return NextResponse.json({
       success: true,
-      message: 'Đã làm trống giỏ hàng.',
-      data: getCartSummary(cart),
+      message: 'Đã xóa giỏ hàng.',
+      data: summary,
     });
   } catch (error) {
-    console.error('DELETE /api/cart error:', error);
-
-    return Response.json(
-      { success: false, message: 'Không thể làm trống giỏ hàng.' },
-      { status: 500 }
-    );
+    console.error('[DELETE /api/cart]', error);
+    return errorResponse(error);
   }
 }

@@ -6,17 +6,20 @@
  */
 
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useApp } from '../../application/AppContext';
+import { signIn } from 'next-auth/react';
 
 export const AuthView: React.FC = () => {
+  const router = useRouter();
   const { currentUser, login, register, logout, navigateTo, showToast } = useApp();
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [role, setRole] = useState<'b2b' | 'personal'>('b2b');
 
   // Form states - Login
-  const [loginEmail, setLoginEmail] = useState<string>('van.a@vingroup.net');
-  const [loginPassword, setLoginPassword] = useState<string>('EleGift@2027');
+  const [loginEmail, setLoginEmail] = useState<string>('');
+  const [loginPassword, setLoginPassword] = useState<string>('');
   const [showLoginPassword, setShowLoginPassword] = useState<boolean>(false);
   const [rememberMe, setRememberMe] = useState<boolean>(true);
 
@@ -37,14 +40,74 @@ export const AuthView: React.FC = () => {
   const [isForgotModalOpen, setIsForgotModalOpen] = useState<boolean>(false);
   const [forgotEmail, setForgotEmail] = useState<string>('');
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
+
     if (!loginEmail.trim()) {
-      showToast('Vui lòng nhập Email hoặc Mã số thuế của bạn!', 'error');
+      showToast('Vui lòng nhập Email hoặc số điện thoại của bạn!', 'error');
       return;
     }
-    login(loginEmail, loginPassword, role, rememberMe);
-    navigateTo('account');
+
+    if (!loginPassword.trim()) {
+      showToast('Vui lòng nhập mật khẩu!', 'error');
+      return;
+    }
+
+    try {
+      // Ưu tiên kiểm tra tài khoản Admin trước
+      const response = await fetch('/api/admin/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          email: loginEmail.trim(),
+          password: loginPassword,
+        }),
+      });
+
+      const result = await response.json();
+
+      // Đăng nhập Admin thành công
+      if (response.ok && result.success && result.data?.role === 'admin') {
+        showToast('Đăng nhập Admin thành công!', 'success');
+        router.push('/admin');
+        router.refresh();
+        return;
+      }
+
+      // Nếu nhập đúng email Admin nhưng sai mật khẩu,
+      // không cho phép chuyển sang đăng nhập khách hàng.
+      if (loginEmail.trim().toLowerCase() === 'admin@elegift.vn') {
+        showToast(
+          result.message || 'Email hoặc mật khẩu Admin không chính xác!',
+          'error'
+        );
+        return;
+      }
+
+      // Nếu không phải tài khoản Admin,
+      // tiếp tục luồng đăng nhập khách hàng hiện tại.
+      if (response.status >= 500) {
+        showToast('Máy chủ đang gặp lỗi. Vui lòng thử lại!', 'error');
+        return;
+      }
+      const success = await login(
+        loginEmail,
+        loginPassword,
+        role,
+        rememberMe
+      );
+
+      if (success) {
+        navigateTo('account');
+      }
+
+    } catch (error) {
+      console.error('Login error:', error);
+      showToast('Không thể kết nối máy chủ. Vui lòng thử lại!', 'error');
+    }
   };
 
   const handleQuickDemoLogin = () => {
@@ -52,41 +115,59 @@ export const AuthView: React.FC = () => {
     navigateTo('account');
   };
 
-  const handleRegisterSubmit = (e: React.FormEvent) => {
+  
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!regName.trim() || !regEmail.trim()) {
-      showToast('Vui lòng điền đầy đủ Họ tên và Email!', 'error');
+
+    if (!regName.trim() || !regEmail.trim() || !regPhone.trim()) {
+      showToast('Vui lòng điền đầy đủ Họ tên, Email và Số điện thoại!', 'error');
       return;
     }
+
     if (role === 'b2b' && (!regCompanyName.trim() || !regTaxCode.trim())) {
       showToast('Quý doanh nghiệp vui lòng nhập Tên công ty và Mã số thuế!', 'error');
       return;
     }
+
     if (regPassword.length < 6) {
       showToast('Mật khẩu cần tối thiểu 6 ký tự để bảo mật!', 'error');
       return;
     }
+
     if (regPassword !== regConfirmPassword) {
       showToast('Mật khẩu xác nhận không khớp, vui lòng kiểm tra lại!', 'error');
       return;
     }
+
     if (!agreeTerms) {
       showToast('Vui lòng đồng ý với Điều khoản dịch vụ và chính sách của EleGift!', 'error');
       return;
     }
 
-    register({
-      name: regName,
-      email: regEmail,
-      phone: regPhone,
-      role: role,
-      companyName: regCompanyName,
-      taxCode: regTaxCode,
-      position: regPosition || (role === 'b2b' ? 'Đại diện thu mua' : undefined),
-      city: regCity,
-    });
-    navigateTo('account');
+    try {
+      const success = await register({
+        name: regName.trim(),
+        email: regEmail.trim().toLowerCase(),
+        phone: regPhone.trim(),
+        password: regPassword,
+        confirmPassword: regConfirmPassword,
+        role,
+        companyName: regCompanyName.trim(),
+        taxCode: regTaxCode.trim(),
+        position: regPosition || (role === 'b2b' ? 'Đại diện thu mua' : undefined),
+        city: regCity,
+      });
+
+      if (success) {
+        showToast('Đăng ký tài khoản thành công!', 'success');
+        navigateTo('account');
+      }
+    } catch (error) {
+      console.error('Register error:', error);
+      showToast('Không thể kết nối máy chủ. Vui lòng thử lại!', 'error');
+    }
   };
+
 
   const handleForgotSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -299,82 +380,85 @@ export const AuthView: React.FC = () => {
             </div>
 
             {/* Account Type Selector: B2B vs Personal */}
-            <div className="space-y-2">
-              <label className="block text-xs font-bold text-amber-300 uppercase tracking-wider">
-                LOẠI TÀI KHOẢN:
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setRole('b2b')}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
-                    role === 'b2b'
-                      ? 'bg-red-950/90 border-amber-400 text-white shadow-md shadow-amber-500/15'
-                      : 'bg-[#180305] border-amber-500/20 text-amber-100/70 hover:border-amber-400/50'
-                  }`}
-                >
-                  <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs ${
-                      role === 'b2b'
-                        ? 'bg-amber-400 text-red-950 font-bold'
-                        : 'bg-red-900/40 text-amber-300'
-                    }`}
-                  >
-                    <i className="fa-solid fa-briefcase"></i>
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold">Doanh Nghiệp / B2B</div>
-                    <div className="text-[10px] text-amber-300/80">Có MST & Hóa đơn VAT</div>
-                  </div>
-                </button>
+            {mode === 'register' && (
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-amber-300 uppercase tracking-wider">
+                  LOẠI TÀI KHOẢN:
+                </label>
 
-                <button
-                  type="button"
-                  onClick={() => setRole('personal')}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
-                    role === 'personal'
-                      ? 'bg-red-950/90 border-amber-400 text-white shadow-md shadow-amber-500/15'
-                      : 'bg-[#180305] border-amber-500/20 text-amber-100/70 hover:border-amber-400/50'
-                  }`}
-                >
-                  <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs ${
-                      role === 'personal'
-                        ? 'bg-amber-400 text-red-950 font-bold'
-                        : 'bg-red-900/40 text-amber-300'
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setRole('b2b')}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                      role === 'b2b'
+                        ? 'bg-red-950/90 border-amber-400 text-white shadow-md shadow-amber-500/15'
+                        : 'bg-[#180305] border-amber-500/20 text-amber-100/70 hover:border-amber-400/50'
                     }`}
                   >
-                    <i className="fa-solid fa-user"></i>
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold">Cá Nhân / VIP</div>
-                    <div className="text-[10px] text-amber-300/80">Biếu gia đình & đối tác</div>
-                  </div>
-                </button>
+                    <div
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs ${
+                        role === 'b2b'
+                          ? 'bg-amber-400 text-red-950 font-bold'
+                          : 'bg-red-900/40 text-amber-300'
+                      }`}
+                    >
+                      <i className="fa-solid fa-briefcase"></i>
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold">Doanh Nghiệp / B2B</div>
+                      <div className="text-[10px] text-amber-300/80">
+                        Có MST & Hóa đơn VAT
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRole('personal')}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                      role === 'personal'
+                        ? 'bg-red-950/90 border-amber-400 text-white shadow-md shadow-amber-500/15'
+                        : 'bg-[#180305] border-amber-500/20 text-amber-100/70 hover:border-amber-400/50'
+                    }`}
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs ${
+                        role === 'personal'
+                          ? 'bg-amber-400 text-red-950 font-bold'
+                          : 'bg-red-900/40 text-amber-300'
+                      }`}
+                    >
+                      <i className="fa-solid fa-user"></i>
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold">Cá Nhân / VIP</div>
+                      <div className="text-[10px] text-amber-300/80">
+                        Biếu gia đình & đối tác
+                      </div>
+                    </div>
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* FORM 1: LOGIN MODE */}
             {mode === 'login' && (
               <form onSubmit={handleLoginSubmit} className="space-y-4">
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-amber-200">
-                    {role === 'b2b' ? 'Email Doanh Nghiệp hoặc Mã Số Thuế (MST) *' : 'Email của bạn *'}
+                    {'Email hoặc Số điện thoại *'}
                   </label>
                   <div className="relative">
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-amber-400 text-xs">
-                      <i className={role === 'b2b' ? 'fa-solid fa-building' : 'fa-solid fa-envelope'}></i>
+                      <i className="fa-solid fa-envelope"></i>
                     </span>
                     <input
                       type="text"
                       required
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
-                      placeholder={
-                        role === 'b2b'
-                          ? 'Ví dụ: van.a@vingroup.net hoặc 0101245486'
-                          : 'Ví dụ: phuc.nguyen@gmail.com'
-                      }
+                      placeholder="Nhập email hoặc số điện thoại đã đăng ký"
                       className="w-full bg-[#180305] border border-amber-500/30 rounded-xl py-2.5 pl-10 pr-4 text-xs sm:text-sm text-white placeholder-amber-200/40 focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400/50 transition"
                     />
                   </div>
@@ -450,10 +534,11 @@ export const AuthView: React.FC = () => {
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
-                    onClick={() => {
-                      login('google.user@gmail.com', '', 'b2b', true);
-                      navigateTo('account');
-                    }}
+                    onClick={() =>
+                      signIn('google', {
+                        callbackUrl: '/',
+                      })
+                    }
                     className="py-2.5 px-3 rounded-xl bg-[#180305] hover:bg-red-950/60 border border-amber-500/30 text-xs font-semibold text-white flex items-center justify-center gap-2 transition cursor-pointer"
                   >
                     <i className="fa-brands fa-google text-amber-400"></i>
@@ -488,7 +573,7 @@ export const AuthView: React.FC = () => {
                       required
                       value={regName}
                       onChange={(e) => setRegName(e.target.value)}
-                      placeholder="Ví dụ: Nguyễn Văn A"
+                      placeholder=""
                       className="w-full bg-[#180305] border border-amber-500/30 rounded-xl py-2 px-3 text-xs sm:text-sm text-white placeholder-amber-200/40 focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400/50 transition"
                     />
                   </div>
@@ -497,12 +582,20 @@ export const AuthView: React.FC = () => {
                     <label className="block text-xs font-bold text-amber-200">
                       Số điện thoại / Zalo *
                     </label>
+
                     <input
                       type="tel"
                       required
                       value={regPhone}
-                      onChange={(e) => setRegPhone(e.target.value)}
-                      placeholder="0912 345 678"
+                      onChange={(e) =>
+                        setRegPhone(e.target.value.replace(/\D/g, '').slice(0, 10))
+                      }
+                      maxLength={10}
+                      minLength={10}
+                      pattern="0[0-9]{9}"
+                      inputMode="numeric"
+                      placeholder=""
+                      title="Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0"
                       className="w-full bg-[#180305] border border-amber-500/30 rounded-xl py-2 px-3 text-xs sm:text-sm text-white placeholder-amber-200/40 focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400/50 transition font-mono"
                     />
                   </div>
@@ -517,7 +610,7 @@ export const AuthView: React.FC = () => {
                     required
                     value={regEmail}
                     onChange={(e) => setRegEmail(e.target.value)}
-                    placeholder="doanhnghiep@company.vn"
+                    placeholder=""
                     className="w-full bg-[#180305] border border-amber-500/30 rounded-xl py-2 px-3 text-xs sm:text-sm text-white placeholder-amber-200/40 focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400/50 transition"
                   />
                 </div>
@@ -540,7 +633,7 @@ export const AuthView: React.FC = () => {
                           required
                           value={regCompanyName}
                           onChange={(e) => setRegCompanyName(e.target.value)}
-                          placeholder="Công ty CP Tập Đoàn..."
+                          placeholder=""
                           className="w-full bg-[#180305] border border-amber-500/30 rounded-lg py-1.5 px-2.5 text-xs text-white placeholder-amber-200/40 focus:border-amber-400 focus:outline-none transition"
                         />
                       </div>
@@ -554,7 +647,7 @@ export const AuthView: React.FC = () => {
                           required
                           value={regTaxCode}
                           onChange={(e) => setRegTaxCode(e.target.value)}
-                          placeholder="0101234567"
+                          placeholder=""
                           className="w-full bg-[#180305] border border-amber-500/30 rounded-lg py-1.5 px-2.5 text-xs text-white placeholder-amber-200/40 focus:border-amber-400 focus:outline-none transition font-mono"
                         />
                       </div>
@@ -569,7 +662,7 @@ export const AuthView: React.FC = () => {
                           type="text"
                           value={regPosition}
                           onChange={(e) => setRegPosition(e.target.value)}
-                          placeholder="Giám đốc thu mua / HR"
+                          placeholder=""
                           className="w-full bg-[#180305] border border-amber-500/30 rounded-lg py-1.5 px-2.5 text-xs text-white placeholder-amber-200/40 focus:border-amber-400 focus:outline-none transition"
                         />
                       </div>
